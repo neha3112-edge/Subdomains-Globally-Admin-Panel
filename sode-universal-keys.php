@@ -36,34 +36,85 @@ if (!function_exists('sode_get_current_uni_slug')) {
 
 if (!function_exists('sode_fetch_batch_data')) {
     /**
-     * Fetch uncached shortcodes and global keys in a single batch request
+     * Fetch uncached shortcodes and global keys via cacheable HTTP GET requests.
+     * Automatically chunks large batches into multiple GET calls to avoid URI length limits,
+     * falling back to POST only if an individual item exceeds 1900 URL bytes.
      */
     function sode_fetch_batch_data($uni, $uncached_items)
     {
-        $api_url = 'https://admin.distanceeducationschool.com/admin/api/render_component.php?component=batch';
-        $payload = [
-            'uni'   => $uni,
-            'items' => $uncached_items
-        ];
+        $base_api = 'https://admin.distanceeducationschool.com/admin/api/render_component.php';
+        $all_results = [];
+        $all_keys = [];
 
-        $resp = wp_remote_post($api_url, [
-            'timeout'   => 5,
-            'sslverify' => false,
-            'headers'   => [
-                'Content-Type' => 'application/json',
-                'Accept'       => 'application/json'
-            ],
-            'body'      => json_encode($payload)
-        ]);
-
-        if (is_wp_error($resp) || wp_remote_retrieve_response_code($resp) !== 200) {
+        if (empty($uncached_items)) {
+            $get_url = $base_api . '?component=batch&uni=' . rawurlencode($uni) . '&items=' . rawurlencode('{}');
+            $resp = wp_remote_get($get_url, [
+                'timeout'   => 5,
+                'sslverify' => false,
+                'headers'   => ['Accept' => 'application/json']
+            ]);
+            if (!is_wp_error($resp) && wp_remote_retrieve_response_code($resp) === 200) {
+                $json = json_decode(wp_remote_retrieve_body($resp), true);
+                return [
+                    'results' => $json['results'] ?? [],
+                    'keys'    => $json['keys'] ?? []
+                ];
+            }
             return ['results' => [], 'keys' => []];
         }
 
-        $json = json_decode(wp_remote_retrieve_body($resp), true);
+        // Split items into safe GET chunks (<= 1900 URL characters)
+        $chunks = [];
+        $current_chunk = [];
+        foreach ($uncached_items as $k => $v) {
+            $candidate = $current_chunk;
+            $candidate[$k] = $v;
+            $test_url = $base_api . '?component=batch&uni=' . rawurlencode($uni) . '&items=' . rawurlencode(json_encode($candidate));
+            if (strlen($test_url) > 1900 && !empty($current_chunk)) {
+                $chunks[] = $current_chunk;
+                $current_chunk = [$k => $v];
+            } else {
+                $current_chunk = $candidate;
+            }
+        }
+        if (!empty($current_chunk)) {
+            $chunks[] = $current_chunk;
+        }
+
+        foreach ($chunks as $chunk) {
+            $get_url = $base_api . '?component=batch&uni=' . rawurlencode($uni) . '&items=' . rawurlencode(json_encode($chunk));
+            if (strlen($get_url) <= 2000) {
+                $resp = wp_remote_get($get_url, [
+                    'timeout'   => 5,
+                    'sslverify' => false,
+                    'headers'   => ['Accept' => 'application/json']
+                ]);
+            } else {
+                $resp = wp_remote_post($base_api . '?component=batch', [
+                    'timeout'   => 5,
+                    'sslverify' => false,
+                    'headers'   => [
+                        'Content-Type' => 'application/json',
+                        'Accept'       => 'application/json'
+                    ],
+                    'body'      => json_encode(['uni' => $uni, 'items' => $chunk])
+                ]);
+            }
+
+            if (!is_wp_error($resp) && wp_remote_retrieve_response_code($resp) === 200) {
+                $json = json_decode(wp_remote_retrieve_body($resp), true);
+                if (!empty($json['results']) && is_array($json['results'])) {
+                    $all_results = array_merge($all_results, $json['results']);
+                }
+                if (!empty($json['keys']) && is_array($json['keys'])) {
+                    $all_keys = array_merge($all_keys, $json['keys']);
+                }
+            }
+        }
+
         return [
-            'results' => $json['results'] ?? [],
-            'keys'    => $json['keys'] ?? []
+            'results' => $all_results,
+            'keys'    => $all_keys
         ];
     }
 }
@@ -168,6 +219,9 @@ if (!function_exists('sode_server_universal_processor')) {
 
             $batch_data = sode_fetch_batch_data($uni, $api_items);
 
+            // Staggered TTL (6 to 8 hours) prevents all 200+ subdomains from expiring at once
+            $staggered_ttl = (6 * HOUR_IN_SECONDS) + mt_rand(0, 2 * HOUR_IN_SECONDS);
+
             // Save rendered shortcodes into map & transient cache
             if (!empty($batch_data['results'])) {
                 foreach ($batch_data['results'] as $iid => $rendered_html) {
@@ -176,7 +230,7 @@ if (!function_exists('sode_server_universal_processor')) {
                         $cache_key = $uncached_batch[$iid]['_cache_key'];
 
                         $rendered_map[$raw_sc] = $rendered_html;
-                        set_transient($cache_key, $rendered_html, 12 * HOUR_IN_SECONDS);
+                        set_transient($cache_key, $rendered_html, $staggered_ttl);
                     }
                 }
             }
@@ -184,7 +238,7 @@ if (!function_exists('sode_server_universal_processor')) {
             // Save global keys
             if (!empty($batch_data['keys'])) {
                 $global_keys = array_merge($global_keys, $batch_data['keys']);
-                set_transient($keys_cache_key, $global_keys, 12 * HOUR_IN_SECONDS);
+                set_transient($keys_cache_key, $global_keys, $staggered_ttl);
             }
         }
 
@@ -288,6 +342,9 @@ if (!function_exists('sode_server_universal_processor')) {
 // Hook into template_redirect at priority 0 to buffer entire HTML output
 add_action('template_redirect', function () {
     if (defined('REST_REQUEST') || defined('DOING_CRON') || defined('XMLRPC_REQUEST')) {
+        return;
+    }
+    if ((function_exists('is_admin') && is_admin()) || (function_exists('wp_doing_ajax') && wp_doing_ajax())) {
         return;
     }
     ob_start('sode_server_universal_processor');

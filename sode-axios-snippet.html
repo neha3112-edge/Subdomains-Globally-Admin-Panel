@@ -125,16 +125,31 @@
         document.addEventListener('DOMContentLoaded', unhideRenderedWidgets);
     }
 
-    // Early Lead Token Preload
-    let earlyTokenPromise = fetch(`${BASE_URL}/admin/api/render_component.php?component=get_lead_token`)
-        .then(res => res.json())
-        .then(res => {
-            if (res && res.success) {
-                window.sodeSessionToken = res.data;
-            }
-            return res;
-        })
-        .catch(() => null);
+    // Lazy Lead Token Loader (only fetches when user interacts with or submits a form)
+    let leadTokenPromise = null;
+    function ensureLeadToken() {
+        if (window.sodeSessionToken) {
+            return Promise.resolve({ success: true, data: window.sodeSessionToken });
+        }
+        if (!leadTokenPromise) {
+            leadTokenPromise = fetch(`${BASE_URL}/admin/api/render_component.php?component=get_lead_token`)
+                .then(res => res.json())
+                .then(res => {
+                    if (res && res.success) {
+                        window.sodeSessionToken = res.data;
+                    }
+                    return res;
+                })
+                .catch(() => null);
+        }
+        return leadTokenPromise;
+    }
+
+    document.addEventListener('focusin', function (e) {
+        if (e.target && e.target.closest && e.target.closest('.customLeadForm')) {
+            ensureLeadToken();
+        }
+    }, { passive: true });
 
     // Suppress Browser PWA "Install App" Icon in Address Bar
     window.addEventListener('beforeinstallprompt', function (e) {
@@ -217,62 +232,99 @@
         '{UNI_SLUG}': uniSlug
     };
 
+    const CLIENT_KEYS_TTL = 3600 * 1000;      // 1 hour browser cache
+    const CLIENT_COMP_TTL = 3600 * 1000;      // 1 hour component cache
+    const CLIENT_CHROME_TTL = 6 * 3600 * 1000; // 6 hour modals & widget cache
+
+    function isCacheFresh(tsKey, ttlMs) {
+        try {
+            const ts = parseInt(localStorage.getItem(tsKey) || '0', 10);
+            return ts > 0 && (Date.now() - ts) < ttlMs;
+        } catch (e) {
+            return false;
+        }
+    }
+
     // Load persisted dynamic keys from storage (0ms instant render on repeat visits)
+    let hasFreshKeys = false;
     try {
         const savedKeys = localStorage.getItem(storagePrefix + 'keys');
         if (savedKeys) {
             const parsed = JSON.parse(savedKeys);
             if (parsed && typeof parsed === 'object') {
                 Object.assign(activeKeys, parsed);
+                hasFreshKeys = isCacheFresh(storagePrefix + 'keys_ts', CLIENT_KEYS_TTL);
             }
         }
     } catch (e) {}
 
-    // 2. Early Dynamic Key Preload in Parallel (Microsecond 0)
-    let earlyKeysPromise = fetch(`${BASE_URL}/admin/api/get_global_keys.php?uni=${encodeURIComponent(uniSlug)}`, { priority: 'high' })
-        .then(res => res.json())
-        .then(data => {
-            if (data && (data.keys || data.data)) {
-                const fetchedKeys = data.keys || data.data;
-                Object.assign(activeKeys, fetchedKeys);
-                try {
-                    localStorage.setItem(storagePrefix + 'keys', JSON.stringify(activeKeys));
-                } catch (e) {}
-                replaceDOMKeys(activeKeys);
-            }
-            return data;
-        })
-        .catch(() => null);
+    // 2. Dynamic Key Loader (Uses fresh localStorage first; otherwise cacheable GET)
+    let earlyKeysPromise = hasFreshKeys
+        ? Promise.resolve({ keys: activeKeys })
+        : fetch(`${BASE_URL}/admin/api/get_global_keys.php?uni=${encodeURIComponent(uniSlug)}`, { priority: 'high' })
+            .then(res => res.json())
+            .then(data => {
+                if (data && (data.keys || data.data)) {
+                    const fetchedKeys = data.keys || data.data;
+                    Object.assign(activeKeys, fetchedKeys);
+                    try {
+                        localStorage.setItem(storagePrefix + 'keys', JSON.stringify(activeKeys));
+                        localStorage.setItem(storagePrefix + 'keys_ts', String(Date.now()));
+                    } catch (e) {}
+                    replaceDOMKeys(activeKeys);
+                }
+                return data;
+            })
+            .catch(() => null);
 
-    // 3. Early Hero Banner Preload in Parallel (Microsecond 0 - Homepage only)
-    let earlyBannerHtmlPromise = (pagePath === '/' || pagePath === '')
-        ? fetch(`${BASE_URL}/admin/api/render_component.php?component=banner&uni=${encodeURIComponent(uniSlug)}`, { priority: 'high' })
-            .then(res => res.text()).catch(() => null)
-        : null;
-
-    // 4. Early Modals Preload
-    const earlyModalsPromise = fetch(`${BASE_URL}/admin/api/render_component.php?component=popup_modals&uni=${encodeURIComponent(uniSlug)}`)
-        .then(res => res.text()).catch(() => null);
-
-    // 5. Early Gallabox WhatsApp Floating Widget Preload & 0ms Instant Cache
-    const widgetCacheKey = storagePrefix + 'gallabox_widget';
-    let cachedWidget = null;
+    // 3. Modals Preload (Uses 6h localStorage cache; otherwise cacheable GET)
+    const modalsCacheKey = storagePrefix + 'popup_modals';
+    let cachedModals = null;
+    let hasFreshModals = false;
     try {
-        cachedWidget = localStorage.getItem(widgetCacheKey);
+        cachedModals = localStorage.getItem(modalsCacheKey);
+        hasFreshModals = !!cachedModals && isCacheFresh(modalsCacheKey + '_ts', CLIENT_CHROME_TTL);
     } catch (e) {}
 
-    const earlyWidgetPromise = fetch(`${BASE_URL}/admin/api/render_component.php?component=gallabox_widget&uni=${encodeURIComponent(uniSlug)}`)
-        .then(res => res.text())
-        .then(html => {
-            if (html && html.trim()) {
-                try {
-                    localStorage.setItem(widgetCacheKey, html);
-                } catch (e) {}
-                injectGallaboxWidget(html);
-            }
-            return html;
-        })
-        .catch(() => null);
+    const earlyModalsPromise = hasFreshModals
+        ? Promise.resolve(cachedModals)
+        : fetch(`${BASE_URL}/admin/api/render_component.php?component=popup_modals&uni=${encodeURIComponent(uniSlug)}`)
+            .then(res => res.text())
+            .then(html => {
+                if (html && html.trim()) {
+                    try {
+                        localStorage.setItem(modalsCacheKey, html);
+                        localStorage.setItem(modalsCacheKey + '_ts', String(Date.now()));
+                    } catch (e) {}
+                }
+                return html;
+            })
+            .catch(() => cachedModals || null);
+
+    // 4. Gallabox WhatsApp Floating Widget Preload (Uses 6h localStorage cache; otherwise cacheable GET)
+    const widgetCacheKey = storagePrefix + 'gallabox_widget';
+    let cachedWidget = null;
+    let hasFreshWidget = false;
+    try {
+        cachedWidget = localStorage.getItem(widgetCacheKey);
+        hasFreshWidget = !!cachedWidget && isCacheFresh(widgetCacheKey + '_ts', CLIENT_CHROME_TTL);
+    } catch (e) {}
+
+    const earlyWidgetPromise = hasFreshWidget
+        ? Promise.resolve(cachedWidget)
+        : fetch(`${BASE_URL}/admin/api/render_component.php?component=gallabox_widget&uni=${encodeURIComponent(uniSlug)}`)
+            .then(res => res.text())
+            .then(html => {
+                if (html && html.trim()) {
+                    try {
+                        localStorage.setItem(widgetCacheKey, html);
+                        localStorage.setItem(widgetCacheKey + '_ts', String(Date.now()));
+                    } catch (e) {}
+                    injectGallaboxWidget(html);
+                }
+                return html;
+            })
+            .catch(() => cachedWidget || null);
 
     function injectGallaboxWidget(html) {
         if (!html || !html.trim() || window.gbwawc || document.getElementById('sode-gallabox-widget-wrap')) return;
@@ -463,12 +515,16 @@
 
         // Cache this specific component for instant 0ms reload
         try {
+            const nowStr = String(Date.now());
             localStorage.setItem(storagePrefix + 'comp_' + item.raw, html);
+            localStorage.setItem(storagePrefix + 'comp_ts_' + item.raw, nowStr);
             if (item.name === 'edu_banner' || item.name === 'banner') {
                 localStorage.setItem(storagePrefix + 'hero_banner_' + pagePath, html);
+                localStorage.setItem(storagePrefix + 'hero_banner_ts_' + pagePath, nowStr);
             }
             if (item.name === 'universal_footer' || item.name === 'footer' || item.name === 'sode_footer' || item.name === 'footer_section') {
                 localStorage.setItem(storagePrefix + 'universal_footer', html);
+                localStorage.setItem(storagePrefix + 'universal_footer_ts', nowStr);
             }
         } catch (e) {}
 
@@ -763,14 +819,20 @@
 
         // Step 1: Isolate Cache Strictly by URL pagePath and raw shortcode (NEVER leak homepage banner to inner pages!)
         const pageKey = storagePrefix + 'hero_banner_' + pagePath;
+        const pageTsKey = storagePrefix + 'hero_banner_ts_' + pagePath;
         const compKey = storagePrefix + 'comp_' + bannerItem.raw;
+        const compTsKey = storagePrefix + 'comp_ts_' + bannerItem.raw;
         const cached = localStorage.getItem(compKey) || localStorage.getItem(pageKey);
+        const bannerFresh = !!cached && (isCacheFresh(compTsKey, CLIENT_COMP_TTL) || isCacheFresh(pageTsKey, CLIENT_COMP_TTL));
 
         if (cached) {
             // Instant 0ms paint from local cache
             injectBannerPreload(cached);
             applyRenderedHTML(bannerItem, cached);
             replaceDOMKeys(activeKeys);
+            if (bannerFresh) {
+                return;
+            }
         } else {
             // Wipe raw shortcode text IMMEDIATELY (0ms) with a transparent invisible placeholder (no dark blue void)
             const placeholder = document.createElement('div');
@@ -787,15 +849,21 @@
             }
         }
 
-        // Step 2: Trigger High-Priority Fetch in Parallel (Stale-While-Revalidate)
+        // Step 2: Fetch via cacheable HTTP GET (zero OPTIONS preflight; POST fallback only if URL > 1900 chars)
         const parsed = parseShortcode(bannerItem.raw) || { tag: 'banner', params: { uni: uniSlug } };
+        const qs = new URLSearchParams(Object.assign({ component: 'banner' }, parsed.params)).toString();
+        const getUrl = `${BASE_URL}/admin/api/render_component.php?${qs}`;
 
-        fetch(`${BASE_URL}/admin/api/render_component.php?component=banner`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(parsed.params),
-            priority: 'high'
-        })
+        const bannerFetch = getUrl.length <= 1900
+            ? fetch(getUrl, { priority: 'high' })
+            : fetch(`${BASE_URL}/admin/api/render_component.php?component=banner`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(parsed.params),
+                priority: 'high'
+            });
+
+        bannerFetch
         .then(res => res.text())
         .then(html => {
             if (html && html.indexOf('edu-banner') !== -1) {
@@ -806,8 +874,11 @@
                     replaceDOMKeys(activeKeys);
                 }
                 try {
+                    const nowStr = String(Date.now());
                     localStorage.setItem(compKey, html);
+                    localStorage.setItem(compTsKey, nowStr);
                     localStorage.setItem(pageKey, html);
+                    localStorage.setItem(pageTsKey, nowStr);
                 } catch (e) {}
             }
         })
@@ -989,9 +1060,16 @@
         hydrateFromLocalCache(matchedItems);
         replaceDOMKeys(activeKeys);
 
-        // 3. Prepare Batch Payload for non-banner / unhydrated components
+        // 3. Prepare Batch Payload ONLY for missing or expired components (exclude freshly cached ones)
         const batchItems = {};
         matchedItems.forEach(item => {
+            if (item.name === 'edu_banner' || item.name === 'banner') return;
+            const compTsKey = storagePrefix + 'comp_ts_' + item.raw;
+            const isFooter = (item.name === 'universal_footer' || item.name === 'footer' || item.name === 'sode_footer' || item.name === 'footer_section');
+            const isItemFresh = isCacheFresh(compTsKey, CLIENT_COMP_TTL) || (isFooter && isCacheFresh(storagePrefix + 'universal_footer_ts', CLIENT_COMP_TTL));
+            if (isItemFresh && localStorage.getItem(storagePrefix + 'comp_' + item.raw)) {
+                return;
+            }
             if (!batchItems[item.raw]) {
                 const parsed = parseShortcode(item.raw);
                 if (parsed) {
@@ -1003,14 +1081,54 @@
             }
         });
 
-        // 4. Parallel Requests for remaining widgets
+        // 4. Parallel Cacheable GET Requests for remaining uncached/expired widgets
+        function fetchBatchViaGet(itemsObj) {
+            const entries = Object.entries(itemsObj);
+            if (!entries.length) return Promise.resolve(null);
+
+            const fullUrl = `${BASE_URL}/admin/api/render_component.php?component=batch&uni=${encodeURIComponent(uniSlug)}&items=${encodeURIComponent(JSON.stringify(itemsObj))}`;
+            if (fullUrl.length <= 1900) {
+                return fetch(fullUrl).then(res => res.json()).catch(() => null);
+            }
+
+            // Chunk into <=1900 char GET requests so Nginx/browser cache still works cleanly
+            const chunks = [];
+            let current = {};
+            entries.forEach(([k, v]) => {
+                const candidate = Object.assign({}, current, { [k]: v });
+                const testUrl = `${BASE_URL}/admin/api/render_component.php?component=batch&uni=${encodeURIComponent(uniSlug)}&items=${encodeURIComponent(JSON.stringify(candidate))}`;
+                if (testUrl.length > 1900 && Object.keys(current).length > 0) {
+                    chunks.push(current);
+                    current = { [k]: v };
+                } else {
+                    current = candidate;
+                }
+            });
+            if (Object.keys(current).length > 0) chunks.push(current);
+
+            return Promise.all(chunks.map(chunk => {
+                const chunkUrl = `${BASE_URL}/admin/api/render_component.php?component=batch&uni=${encodeURIComponent(uniSlug)}&items=${encodeURIComponent(JSON.stringify(chunk))}`;
+                if (chunkUrl.length <= 2000) {
+                    return fetch(chunkUrl).then(res => res.json()).catch(() => null);
+                }
+                return fetch(`${BASE_URL}/admin/api/render_component.php?component=batch`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ items: chunk, uni: uniSlug })
+                }).then(res => res.json()).catch(() => null);
+            })).then(responses => {
+                const merged = { success: true, results: {}, keys: {} };
+                responses.forEach(r => {
+                    if (r && r.results) Object.assign(merged.results, r.results);
+                    if (r && r.keys) Object.assign(merged.keys, r.keys);
+                });
+                return merged;
+            });
+        }
+
         const keysPromise = earlyKeysPromise;
         const batchPromise = Object.keys(batchItems).length > 0
-            ? fetch(`${BASE_URL}/admin/api/render_component.php?component=batch`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ items: batchItems, uni: uniSlug })
-            }).then(res => res.json()).catch(() => null)
+            ? fetchBatchViaGet(batchItems)
             : Promise.resolve(null);
 
         try {
@@ -1388,45 +1506,47 @@
         formData.set('utm_term', getUTMParam('utm_term', ''));
         formData.set('utm_content', getUTMParam('utm_content', ''));
 
-        fetch(`${BASE_URL}/admin/api/render_component.php?component=send_lead`, {
-            method: 'POST',
-            headers: {
-                'X-Lead-Token': window.sodeSessionToken || ''
-            },
-            body: formData
-        })
-        .then(res => res.json())
-        .then(data => {
-            if (data && data.success) {
-                if (btn) {
-                    btn.innerText = 'Submitted Successfully ✓';
-                    btn.style.backgroundColor = '#16a34a';
-                }
+        ensureLeadToken().then(() => {
+            fetch(`${BASE_URL}/admin/api/render_component.php?component=send_lead`, {
+                method: 'POST',
+                headers: {
+                    'X-Lead-Token': window.sodeSessionToken || ''
+                },
+                body: formData
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data && data.success) {
+                    if (btn) {
+                        btn.innerText = 'Submitted Successfully ✓';
+                        btn.style.backgroundColor = '#16a34a';
+                    }
 
-                // Redirect to Thank You page
-                if (formName.includes('Brochure') || form.classList.contains('popup-brochure-form') || form.closest('#brochureFormPopupOverlay')) {
-                    window.location.href = '/thank-you?download_brochure=1';
-                } else if (formName.includes('Compare')) {
-                    window.open('https://distanceeducationschool.com/compare-university/', '_blank');
-                    window.location.href = '/thank-you';
+                    // Redirect to Thank You page
+                    if (formName.includes('Brochure') || form.classList.contains('popup-brochure-form') || form.closest('#brochureFormPopupOverlay')) {
+                        window.location.href = '/thank-you?download_brochure=1';
+                    } else if (formName.includes('Compare')) {
+                        window.open('https://distanceeducationschool.com/compare-university/', '_blank');
+                        window.location.href = '/thank-you';
+                    } else {
+                        window.location.href = '/thank-you';
+                    }
                 } else {
-                    window.location.href = '/thank-you';
+                    alert((data && data.data) ? data.data : 'Something went wrong. Please try again.');
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerText = 'Submit';
+                    }
                 }
-            } else {
-                alert((data && data.data) ? data.data : 'Something went wrong. Please try again.');
+            })
+            .catch(err => {
+                console.error('Lead error:', err);
+                alert('Submission failed. Please check your connection.');
                 if (btn) {
                     btn.disabled = false;
                     btn.innerText = 'Submit';
                 }
-            }
-        })
-        .catch(err => {
-            console.error('Lead error:', err);
-            alert('Submission failed. Please check your connection.');
-            if (btn) {
-                btn.disabled = false;
-                btn.innerText = 'Submit';
-            }
+            });
         });
     }, true);
 

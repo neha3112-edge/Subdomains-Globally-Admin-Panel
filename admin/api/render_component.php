@@ -89,6 +89,7 @@ $params = array_merge($_GET, $_POST, $json_input);
 // Handle lead token generation for client-side JS engine
 if ($component === 'get_lead_token' || (isset($_GET['action']) && $_GET['action'] === 'get_lead_token')) {
     header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
     $token = bin2hex(random_bytes(16));
     if (class_exists('Sode_Redis') && Sode_Redis::isAvailable()) {
         Sode_Redis::set('lead_token_' . $token, '1', 86400);
@@ -100,6 +101,7 @@ if ($component === 'get_lead_token' || (isset($_GET['action']) && $_GET['action'
 // Handle direct lead submission from client-side JS engine
 if ($component === 'send_lead' || (isset($_POST['action']) && $_POST['action'] === 'send_lead') || (isset($params['action']) && $params['action'] === 'send_lead')) {
     header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
     require_once $root_dir . '/lead-form-universal.php';
     if (function_exists('sode_send_lead_to_crm')) {
         sode_send_lead_to_crm();
@@ -134,8 +136,8 @@ if (!empty($params['university']) && empty($params['uni'])) {
 $cache_params = $params;
 unset($cache_params['_t'], $cache_params['t'], $cache_params['_']);
 
-// Cache all display components in Redis (Bumped to v9)
-$is_cacheable = true;
+// Cache individual display components in Redis (Bumped to v9)
+$is_cacheable = ($component !== 'batch' && $component !== 'get_lead_token' && $component !== 'send_lead');
 
 $cache_key = 'ssr:component:v9:' . md5($component . '|' . json_encode($cache_params));
 
@@ -436,18 +438,34 @@ function sode_render_single_component_internal($component, $params = []) {
     return ob_get_clean();
 }
 
-// 4. Handle Batch Component Request
+// 4. Handle Batch Component Request (Supports GET & POST; GET is cacheable)
 if ($component === 'batch') {
     header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: public, max-age=3600, stale-while-revalidate=86400');
     $raw_input = file_get_contents('php://input');
-    $json_input = json_decode($raw_input, true) ?: [];
-    $items = $json_input['items'] ?? $_POST['items'] ?? [];
+    $json_input = !empty($raw_input) ? (json_decode($raw_input, true) ?: []) : [];
+    $items = $json_input['items'] ?? $_GET['items'] ?? $_POST['items'] ?? [];
     if (is_string($items)) {
-        $items = json_decode($items, true) ?: [];
+        $decoded_items = json_decode($items, true);
+        if (!is_array($decoded_items)) {
+            $decoded_items = json_decode(stripslashes($items), true);
+        }
+        $items = is_array($decoded_items) ? $decoded_items : [];
     }
 
     $results = [];
     $use_redis = class_exists('Sode_Redis') && Sode_Redis::isAvailable();
+    $uni_slug = $params['uni'] ?? '';
+
+    $batch_cache_key = 'ssr:batch:v9:' . md5($uni_slug . '|' . json_encode($items));
+    if ($use_redis) {
+        $cached_batch = Sode_Redis::get($batch_cache_key);
+        if ($cached_batch && is_array($cached_batch) && !empty($cached_batch['success'])) {
+            header('X-Cache: HIT (Redis-Batch)');
+            echo json_encode($cached_batch, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            exit;
+        }
+    }
 
     if (is_array($items)) {
         foreach ($items as $k => $item) {
@@ -538,12 +556,17 @@ if ($component === 'batch') {
         }
     }
 
-    echo json_encode([
+    $batch_payload = [
         'success' => true,
         'uni' => $params['uni'] ?? '',
         'results' => $results,
         'keys' => $keys_map
-    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    ];
+    if ($use_redis) {
+        Sode_Redis::set($batch_cache_key, $batch_payload, 86400);
+    }
+    header('X-Cache: MISS (Cached)');
+    echo json_encode($batch_payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
 

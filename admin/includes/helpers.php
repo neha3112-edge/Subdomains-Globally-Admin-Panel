@@ -213,18 +213,34 @@ if (!function_exists('sode_ensure_mapping_mode_unique_index')) {
 }
 
 /**
- * Pings each active university subdomain to clear WP Rocket + Redis + Elementor cache.
- * TRUE fire-and-forget — admin save page does NOT wait for responses.
+ * Flushes local Admin Redis cache immediately.
+ * Remote HTTP pings to all 200+ subdomains are DISABLED by default to prevent
+ * server self-flooding when traffic is idle, and throttled when explicitly requested.
  */
 if (!function_exists('sode_bust_all_subdomain_caches')) {
-    function sode_bust_all_subdomain_caches(?PDO $db = null) {
-        // 1. Flush Local Redis in-memory cache
-        if (class_exists('Sode_Redis') && Sode_Redis::isAvailable()) {
+    function sode_bust_all_subdomain_caches(?PDO $db = null, bool $ping_subdomains = false) {
+        $redis_ok = class_exists('Sode_Redis') && Sode_Redis::isAvailable();
+
+        // 1. Flush Local Redis in-memory cache (0 HTTP requests)
+        if ($redis_ok) {
             try {
                 Sode_Redis::flushPattern('*');
             } catch (Throwable $e) {
                 error_log('SODE Redis flush failed: ' . $e->getMessage());
             }
+        }
+
+        // Do NOT flood 200+ subdomains with background curl requests automatically
+        if (!$ping_subdomains) {
+            return;
+        }
+
+        // Throttle explicit global remote pings to max once per 5 minutes (300s)
+        if ($redis_ok) {
+            if (Sode_Redis::get('global_subdomain_ping_lock')) {
+                return;
+            }
+            Sode_Redis::set('global_subdomain_ping_lock', '1', 300);
         }
 
         // 2. Resolve $db if not passed
@@ -243,7 +259,7 @@ if (!function_exists('sode_bust_all_subdomain_caches')) {
             }
         }
 
-        // 3. Fire-and-forget remote subdomain flushes
+        // 3. Fire-and-forget remote subdomain flushes (only when explicitly requested)
         if ($db instanceof PDO) {
             try {
                 $unis = $db->query("SELECT slug FROM universities WHERE is_active = 1")->fetchAll(PDO::FETCH_COLUMN);
@@ -259,9 +275,9 @@ if (!function_exists('sode_bust_all_subdomain_caches')) {
 }
 
 /**
- * Targeted cache bust for a single university (plus global Redis flush).
- * Updates universities.updated_at, purges specific and pattern keys in Redis,
- * and pings the university's subdomain with ?sode_flush=sode_flush_2026.
+ * Targeted cache bust for a single university (does NOT flush or ping the other 200+ subdomains).
+ * Updates universities.updated_at, purges only that university's Redis keys + shared SSR cache,
+ * and pings only that specific subdomain (throttled to max once per 2 minutes).
  */
 if (!function_exists('sode_bust_university_cache')) {
     function sode_bust_university_cache($uni_id_or_slug, ?PDO $db = null) {
@@ -312,37 +328,43 @@ if (!function_exists('sode_bust_university_cache')) {
             }
         }
 
-        // 1. Purge Redis cache
-        if (class_exists('Sode_Redis') && Sode_Redis::isAvailable()) {
+        // 1. Purge targeted Redis keys for this university + SSR components (keep other universities warm)
+        $redis_ok = class_exists('Sode_Redis') && Sode_Redis::isAvailable();
+        if ($redis_ok) {
             try {
                 if (!empty($slug)) {
                     $clean_s = strtolower($slug);
+                    Sode_Redis::del("api:keys:" . $clean_s);
                     Sode_Redis::del("courses_data:" . $clean_s);
                     Sode_Redis::del("api:courses:" . $clean_s);
                     Sode_Redis::del("api:university_banner:" . $clean_s);
                     Sode_Redis::del("api:form_config:" . md5($slug));
                     Sode_Redis::del("api:university_programmes:" . md5($slug));
                     Sode_Redis::del("api:university_fees_table:" . md5($slug));
+                    Sode_Redis::flushPattern("*" . $clean_s . "*");
                 }
                 if ($uni_id > 0) {
                     Sode_Redis::del("api:courses:" . (string)$uni_id);
                 }
-                // Flush all Redis pattern to guarantee 100% freshness
-                Sode_Redis::flushPattern('*');
+                Sode_Redis::flushPattern("ssr:*");
+                Sode_Redis::flushPattern("api:alternate_universities*");
+                Sode_Redis::flushPattern("api:course_universities*");
             } catch (Throwable $e) {
                 error_log("sode_bust_university_cache Redis error: " . $e->getMessage());
             }
         }
 
-        // 2. Remote ping for this specific university (fire-and-forget)
+        // 2. Remote ping ONLY for this specific university (throttled to max 1 ping per 120s)
         if (!empty($slug) && function_exists('sode_fire_and_forget')) {
+            $lock_key = 'ping_lock:' . strtolower($slug);
+            if ($redis_ok && Sode_Redis::get($lock_key)) {
+                return;
+            }
+            if ($redis_ok) {
+                Sode_Redis::set($lock_key, '1', 120);
+            }
             $url = 'https://' . $slug . '.distanceeducationschool.com/?sode_flush=sode_flush_2026';
             sode_fire_and_forget($url);
-        }
-
-        // 3. Also trigger bust for all active subdomains
-        if (function_exists('sode_bust_all_subdomain_caches')) {
-            sode_bust_all_subdomain_caches($db);
         }
     }
 }

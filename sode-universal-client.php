@@ -83,7 +83,7 @@ if (!function_exists('sode_client_get_global_keys')) {
             if (!empty($json['keys']) && is_array($json['keys'])) {
                 $keys = $json['keys'];
                 if (function_exists('set_transient')) {
-                    set_transient($cache_key, $keys, 12 * HOUR_IN_SECONDS);
+                    set_transient($cache_key, $keys, (6 * HOUR_IN_SECONDS) + mt_rand(0, 7200));
                 }
             }
         }
@@ -668,34 +668,40 @@ if (!function_exists('sode_fetch_remote_component')) {
 
         $admin_url = rtrim(SODE_CENTRAL_ADMIN_URL, '/');
 
-        // Primary endpoint: /admin/api/render_component.php
+        // Primary endpoint: /admin/api/render_component.php via cacheable HTTP GET
         $primary_url = $admin_url . '/admin/api/render_component.php';
-        $resp = wp_remote_post($primary_url, [
-            'body' => $args,
-            'timeout' => 6,
-            'sslverify' => false,
-            'headers' => [
-                'Accept' => 'text/html'
-            ]
-        ]);
+        $get_url = add_query_arg($args, $primary_url);
 
-        // Fallback endpoint: /api/render_component.php or GET fallback
-        if (is_wp_error($resp) || wp_remote_retrieve_response_code($resp) !== 200) {
-            $fallback_url = $admin_url . '/api/render_component.php';
-            $resp = wp_remote_post($fallback_url, [
-                'body' => $args,
+        if (strlen($get_url) <= 1900) {
+            $resp = wp_remote_get($get_url, [
                 'timeout' => 6,
-                'sslverify' => false
+                'sslverify' => false,
+                'headers' => [
+                    'Accept' => 'text/html'
+                ]
             ]);
 
-            // Final fallback to GET if POST was blocked by security firewall
+            // Fallback endpoint via GET: /api/render_component.php
             if (is_wp_error($resp) || wp_remote_retrieve_response_code($resp) !== 200) {
-                $get_url = add_query_arg($args, $primary_url);
-                $resp = wp_remote_get($get_url, [
+                $fallback_get_url = add_query_arg($args, $admin_url . '/api/render_component.php');
+                $resp = wp_remote_get($fallback_get_url, [
                     'timeout' => 6,
-                    'sslverify' => false
+                    'sslverify' => false,
+                    'headers' => [
+                        'Accept' => 'text/html'
+                    ]
                 ]);
             }
+        } else {
+            // Large attribute payload fallback to POST
+            $resp = wp_remote_post($primary_url, [
+                'body' => $args,
+                'timeout' => 6,
+                'sslverify' => false,
+                'headers' => [
+                    'Accept' => 'text/html'
+                ]
+            ]);
         }
 
         if (is_wp_error($resp)) {
@@ -715,9 +721,9 @@ if (!function_exists('sode_fetch_remote_component')) {
             if (strpos($html, 'SODE Universal Component SSR API Online') !== false) {
                 return '';
             }
-            // Save in Transient for 12 hours
+            // Save in Transient for 6 to 8 hours (staggered to avoid thundering herd)
             if (function_exists('set_transient')) {
-                set_transient($transient_key, $html, 12 * HOUR_IN_SECONDS);
+                set_transient($transient_key, $html, (6 * HOUR_IN_SECONDS) + mt_rand(0, 7200));
             }
             $mem_comp[$transient_key] = $html;
             return $html;

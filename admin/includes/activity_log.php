@@ -112,11 +112,11 @@ function log_activity($action_type, $module_key, $description, array $options = 
             // Auto-prune to retain strictly the latest 100 activity logs
             sode_prune_activity_logs($db, 100);
 
-            // Auto-bust all Redis & Subdomain Caches whenever data changes in any module
+            // Auto-bust local Redis cache immediately on data changes (without flooding 200+ subdomains with HTTP requests)
             $mutating_actions = ['CREATE', 'UPDATE', 'DELETE', 'RESTORE', 'PURGE', 'STATUS_CHANGE', 'SETTINGS_CHANGE', 'UPLOAD', 'IMPORT', 'BATCH_UPDATE'];
             if (in_array(strtoupper($action_type), $mutating_actions)) {
                 if (function_exists('sode_bust_all_subdomain_caches')) {
-                    sode_bust_all_subdomain_caches($db);
+                    sode_bust_all_subdomain_caches($db, false);
                 }
             }
         }
