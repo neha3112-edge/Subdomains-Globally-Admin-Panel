@@ -390,21 +390,31 @@
             })
             .catch(() => cachedWidget || null);
 
+    let gallaboxQueued = false;
     function injectGallaboxWidget(html) {
-        if (!html || !html.trim() || window.gbwawc || document.getElementById('sode-gallabox-widget-wrap')) return;
+        if (!html || !html.trim() || window.__sodeGallaboxInjected || window.gbwawc || document.getElementById('sode-gallabox-widget-wrap') || document.querySelector('.gb-waw, #gb-waw-iframe')) return;
         if (!document.body) {
+            if (gallaboxQueued) return;
+            gallaboxQueued = true;
             if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', () => injectGallaboxWidget(html));
+                document.addEventListener('DOMContentLoaded', () => injectGallaboxWidget(html), { once: true });
             } else {
-                window.addEventListener('load', () => injectGallaboxWidget(html));
+                window.addEventListener('load', () => injectGallaboxWidget(html), { once: true });
             }
             return;
         }
+        window.__sodeGallaboxInjected = true;
         const wrap = document.createElement('div');
         wrap.id = 'sode-gallabox-widget-wrap';
         wrap.innerHTML = html;
         document.body.appendChild(wrap);
         runScripts(wrap);
+    }
+
+    function stripGallaboxFromModals(html) {
+        if (!html) return html;
+        return html.replace(/<!--\s*Gallabox WhatsApp\s*-->\s*<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+                   .replace(/<script\b[^>]*>[\s\S]*?\bgbwawc\b[\s\S]*?<\/script>/gi, '');
     }
 
     // Microsecond 0 instant render from cache if available
@@ -884,7 +894,7 @@
             if (modalsHtml && !document.getElementById('counselingFormPopupOverlay')) {
                 const modalWrap = document.createElement('div');
                 modalWrap.id = 'sode-footer-modals-wrap';
-                modalWrap.innerHTML = modalsHtml;
+                modalWrap.innerHTML = stripGallaboxFromModals(modalsHtml);
                 document.body.appendChild(modalWrap);
                 runScripts(modalWrap);
                 replaceDOMKeys(activeKeys);
@@ -902,7 +912,7 @@
 
     // Fallback Floating WhatsApp Button (Zero Dependencies, Activates if Gallabox is Blocked/Slow)
     setTimeout(function () {
-        if (document.querySelector('iframe[src*="gallabox"], .gbwawc-widget, [class*="gallabox"]') || document.getElementById('sode-fallback-whatsapp-widget')) {
+        if (document.querySelector('iframe[src*="gallabox"], #gb-waw-iframe, .gb-waw, .gbwawc-widget, [class*="gallabox"]') || window.gbwawc || document.getElementById('sode-fallback-whatsapp-widget')) {
             return;
         }
         const phone = '917065777755';
@@ -1157,7 +1167,7 @@
             if (modalsHtml && !document.getElementById('counselingFormPopupOverlay')) {
                 const modalWrap = document.createElement('div');
                 modalWrap.id = 'sode-footer-modals-wrap';
-                modalWrap.innerHTML = modalsHtml;
+                modalWrap.innerHTML = stripGallaboxFromModals(modalsHtml);
                 document.body.appendChild(modalWrap);
                 runScripts(modalWrap);
             }
@@ -1168,7 +1178,7 @@
             await Promise.all([batchPromise, keysPromise, modalsPromise]);
 
             // Ensure WhatsApp Floating Widget is active
-            if (!window.gbwawc && !document.getElementById('sode-gallabox-widget-wrap')) {
+            if (!window.__sodeGallaboxInjected && !window.gbwawc && !document.getElementById('sode-gallabox-widget-wrap')) {
                 earlyWidgetPromise.then(widgetHtml => {
                     if (widgetHtml) injectGallaboxWidget(widgetHtml);
                 });
