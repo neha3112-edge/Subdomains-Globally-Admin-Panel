@@ -618,8 +618,18 @@ if (!function_exists('sode_render_university_fees_table')) {
 
             <style>
                 /* Universities Fees Matrix Table Styles */
+                .sode-rendered-component:has(.sode-uni-fees-table-wrap),
+                .elementor-widget-shortcode:has(.sode-uni-fees-table-wrap),
+                .elementor-widget-container:has(.sode-uni-fees-table-wrap) {
+                    width: 100%;
+                    max-width: 100%;
+                    min-width: 0;
+                }
+
                 .sode-uni-fees-table-wrap {
                     width: 100%;
+                    max-width: 100%;
+                    min-width: 0;
                     margin: 0px;
                     box-sizing: border-box;
                 }
@@ -639,18 +649,41 @@ if (!function_exists('sode_render_university_fees_table')) {
                 }
 
                 .sode-uni-fees-scroll {
+                    display: block;
                     width: 100%;
-                    overflow-x: visible;
-                    overflow-y: visible;
+                    max-width: 100%;
+                    overflow-x: auto;
+                    overflow-y: hidden;
+                    -webkit-overflow-scrolling: touch;
                     border: 1px solid #e2e8f0;
                     border-radius: 8px;
                     background: #ffffff;
                     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+                    scrollbar-width: thin;
+                    scrollbar-color: #94a3b8 #f1f5f9;
+                }
+
+                .sode-uni-fees-scroll::-webkit-scrollbar {
+                    height: 8px;
+                }
+
+                .sode-uni-fees-scroll::-webkit-scrollbar-track {
+                    background: #f1f5f9;
+                    border-radius: 0 0 8px 8px;
+                }
+
+                .sode-uni-fees-scroll::-webkit-scrollbar-thumb {
+                    background: #94a3b8;
+                    border-radius: 999px;
+                }
+
+                .sode-uni-fees-scroll::-webkit-scrollbar-thumb:hover {
+                    background: #64748b;
                 }
 
                 .sode-uni-fees-table {
                     width: 100%;
-                    min-width: 0;
+                    min-width: max-content;
                     border-collapse: collapse !important;
                     font-size: 13px;
                     margin: 0;
@@ -676,13 +709,15 @@ if (!function_exists('sode_render_university_fees_table')) {
                     border-right: none !important;
                 }
 
-                .sode-uni-th-name {
-                    width: auto;
+                .sode-uni-th-name,
+                .sode-uni-td-name {
+                    min-width: 155px;
                     max-width: 210px;
                 }
 
                 .sode-uni-th-fee {
                     text-align: left;
+                    min-width: 105px;
                 }
 
                 .sode-uni-th-compare {
