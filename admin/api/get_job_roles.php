@@ -62,7 +62,7 @@ try {
             'course_name' => $row['course_name'],
             'heading'     => $row['heading'],
             'description' => $row['description'],
-            'columns'     => ["Job Role", "Role Description", "Salary Range in India"],
+            'columns'     => ["Job Roles", "Roles Description", "Salary Range in India"],
             'total_roles' => count($roles),
             'roles'       => $roles
         ];
@@ -95,7 +95,7 @@ try {
             'course_name' => $row['course_name'],
             'heading'     => $row['heading'],
             'description' => $row['description'],
-            'columns'     => ["Job Role", "Role Description", "Salary Range in India"],
+            'columns'     => ["Job Roles", "Roles Description", "Salary Range in India"],
             'total_roles' => count($roles),
             'roles'       => $roles
         ];

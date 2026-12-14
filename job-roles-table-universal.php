@@ -124,7 +124,7 @@ function get_job_roles_table_data($course_key)
                         'course_name' => $row['course_name'],
                         'heading' => $row['heading'],
                         'description' => $row['description'],
-                        'columns' => ["Job Role", "Role Description", "Salary Range in India"],
+                        'columns' => ["Job Roles", "Roles Description", "Salary Range in India"],
                         'roles' => $roles
                     ];
                     $cache[$course_key] = $data;
@@ -171,7 +171,7 @@ function get_job_roles_table_data($course_key)
                 'course_name' => $api_res['course_name'] ?? strtoupper($course_key),
                 'heading' => $api_res['heading'] ?? '',
                 'description' => $api_res['description'] ?? '',
-                'columns' => $api_res['columns'] ?? ["Job Role", "Role Description", "Salary Range in India"],
+                'columns' => $api_res['columns'] ?? ["Job Roles", "Roles Description", "Salary Range in India"],
                 'roles' => $api_res['roles']
             ];
             return $data;
@@ -232,7 +232,7 @@ if (!function_exists('sode_job_roles_table_render')) {
     $table_heading = str_ireplace(['$YEAR$', '{YEAR}', '{{YEAR}}'], $current_year, $table_heading);
     $table_description = str_ireplace(['$YEAR$', '{YEAR}', '{{YEAR}}'], $current_year, $table_description);
 
-    $columns = !empty($course_data['columns']) ? $course_data['columns'] : ["Job Role", "Role Description", "Salary Range in India"];
+    $columns = !empty($course_data['columns']) ? $course_data['columns'] : ["Job Roles", "Roles Description", "Salary Range in India"];
     $roles = $course_data['roles'];
     $total_rows = count($roles);
     $visible_rows = JOB_ROLES_TABLE_VISIBLE_ROWS;
