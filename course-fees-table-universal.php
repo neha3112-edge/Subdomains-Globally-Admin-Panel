@@ -282,6 +282,24 @@ if (!function_exists('sode_get_current_uni_row_for_course')) {
 }
 
 /**
+ * Normalize Universities Table column headings across DB/API rows
+ */
+if (!function_exists('sode_normalize_course_table_columns')) {
+    function sode_normalize_course_table_columns($cols)
+    {
+        if (!is_array($cols)) {
+            return [];
+        }
+        return array_map(function ($col) {
+            $label = trim((string) $col);
+            $label = preg_replace('/\bApprovals\s*&\s*Accreditation(?!s)\b/i', 'Approvals & Accreditations', $label);
+            $label = preg_replace('/\s*\(\s*Per\s+Semester\s*\)/i', ' Per Semester', $label);
+            return preg_replace('/\s{2,}/', ' ', trim($label));
+        }, $cols);
+    }
+}
+
+/**
  * Fetch course universities table data from Database or Central API
  */
 function get_course_table_data( $course_key, $uni_slug = '' ) {
@@ -329,13 +347,14 @@ function get_course_table_data( $course_key, $uni_slug = '' ) {
                         }
                     }
 
-                    $cols = ["University Name", $row['course_name'] . " Fee (Per Semester)", "Location", "Approvals & Accreditation", "Advantage"];
+                    $cols = ["University Name", $row['course_name'] . " Fee Per Semester", "Location", "Approvals & Accreditations", "Advantage"];
                     if (!empty($row['columns_json'])) {
                         $dec_cols = json_decode($row['columns_json'], true);
                         if (is_array($dec_cols)) {
                             $cols = $dec_cols;
                         }
                     }
+                    $cols = sode_normalize_course_table_columns($cols);
 
                     $data = [
                         'course_slug'  => $row['course_slug'],
@@ -389,7 +408,7 @@ function get_course_table_data( $course_key, $uni_slug = '' ) {
                 'course_name'        => $api_res['course_name'] ?? strtoupper($course_key),
                 'heading'            => $api_res['heading'] ?? '',
                 'description'        => $api_res['description'] ?? '',
-                'columns'            => $api_res['columns'] ?? ["University Name", "Fee (Per Semester)", "Location", "Approvals & Accreditation", "Advantage"],
+                'columns'            => sode_normalize_course_table_columns($api_res['columns'] ?? ["University Name", "Fee Per Semester", "Location", "Approvals & Accreditations", "Advantage"]),
                 'universities'       => $api_res['universities'],
                 'current_university' => $api_res['current_university'] ?? null
             ];
@@ -529,7 +548,7 @@ function course_table_shortcode( $atts ) {
     $table_heading     = str_replace( '$YEAR$', $current_year, $table_heading );
     $table_description = str_replace( '$YEAR$', $current_year, $table_description );
 
-    $columns      = isset( $course_data['columns'] ) ? $course_data['columns'] : array();
+    $columns      = sode_normalize_course_table_columns(isset( $course_data['columns'] ) ? $course_data['columns'] : array());
     $universities = $course_data['universities'];
 
     // Dynamic current subdomain university insertion at Row 1 (Index 0)

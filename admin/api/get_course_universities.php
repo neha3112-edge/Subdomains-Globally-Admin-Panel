@@ -14,6 +14,21 @@ if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'OPTIONS
 
 require_once dirname(__DIR__) . '/config/config.php';
 
+if (!function_exists('sode_normalize_course_table_columns')) {
+    function sode_normalize_course_table_columns($cols)
+    {
+        if (!is_array($cols)) {
+            return [];
+        }
+        return array_map(function ($col) {
+            $label = trim((string) $col);
+            $label = preg_replace('/\bApprovals\s*&\s*Accreditation(?!s)\b/i', 'Approvals & Accreditations', $label);
+            $label = preg_replace('/\s*\(\s*Per\s+Semester\s*\)/i', ' Per Semester', $label);
+            return preg_replace('/\s{2,}/', ' ', trim($label));
+        }, $cols);
+    }
+}
+
 $course_slug = strtolower(trim($_GET['course'] ?? ''));
 $all_param = isset($_GET['all']) ? (int)$_GET['all'] : 0;
 $uni_slug = strtolower(trim($_GET['uni'] ?? ''));
@@ -57,11 +72,12 @@ try {
             }
         }
 
-        $cols = ["University Name", $row['course_name'] . " Fee (Per Semester)", "Location", "Approvals & Accreditation", "Advantage"];
+        $cols = ["University Name", $row['course_name'] . " Fee Per Semester", "Location", "Approvals & Accreditations", "Advantage"];
         if (!empty($row['columns_json'])) {
             $dec_cols = json_decode($row['columns_json'], true);
             if (is_array($dec_cols)) $cols = $dec_cols;
         }
+        $cols = sode_normalize_course_table_columns($cols);
 
         $current_uni = null;
         $uni_slug = strtolower(trim($_GET['uni'] ?? ''));
@@ -193,11 +209,12 @@ try {
                 $unis = $decoded;
             }
         }
-        $cols = ["University Name", $row['course_name'] . " Fee (Per Semester)", "Location", "Approvals & Accreditation", "Advantage"];
+        $cols = ["University Name", $row['course_name'] . " Fee Per Semester", "Location", "Approvals & Accreditations", "Advantage"];
         if (!empty($row['columns_json'])) {
             $dec_cols = json_decode($row['columns_json'], true);
             if (is_array($dec_cols)) $cols = $dec_cols;
         }
+        $cols = sode_normalize_course_table_columns($cols);
 
         $courses_data[$cslug] = [
             'course_slug'        => $row['course_slug'],
