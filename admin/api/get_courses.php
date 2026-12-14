@@ -115,7 +115,7 @@ try {
 
         $level_raw = strtoupper(trim($m['level'] ?? 'UG'));
         $tab_category = ($level_raw === 'PG' || stripos($m['course_name'], 'Master') !== false) ? 'Master' : 'Bachelor';
-        $duration = ($tab_category === 'Master') ? '2 Year' : '3 Year';
+        $duration = ($tab_category === 'Master') ? '2 Years' : '3 Years';
 
         $elig = function_exists('sode_resolve_course_eligibility') 
             ? sode_resolve_course_eligibility($m) 

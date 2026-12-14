@@ -263,7 +263,7 @@ if (!function_exists('sode_get_university_courses_data')) {
                             $course_mode = (!empty($m['mode']) && strtolower($m['mode']) === 'distance') ? 'Distance' : 'Online';
                             $level_raw = strtoupper(trim($m['level'] ?? 'UG'));
                             $tab_category = ($level_raw === 'PG' || stripos($m['course_name'], 'Master') !== false) ? 'Master' : 'Bachelor';
-                            $duration = ($tab_category === 'Master') ? '2 Year' : '3 Year';
+                            $duration = ($tab_category === 'Master') ? '2 Years' : '3 Years';
 
                             $desc = !empty($m['course_description']) ? trim($m['course_description']) : (!empty($m['default_description']) ? trim($m['default_description']) : '');
                             $elig = sode_resolve_course_eligibility($m);
@@ -339,7 +339,7 @@ if (!function_exists('sode_get_university_courses_data')) {
                     'mode' => 'Online',
                     'tab' => 'Master',
                     'level' => 'PG',
-                    'duration' => '2 Year',
+                    'duration' => '2 Years',
                     'description' => 'Learners have access to higher knowledge of business and management that aligns with modern learners\' demands.',
                     'eligibility' => "Bachelor's degree in any discipline from a recognized university. Minimum 50% aggregate marks; 45% for SC/ST/OBC categories.",
                     'link' => '#'
@@ -352,7 +352,7 @@ if (!function_exists('sode_get_university_courses_data')) {
                     'mode' => 'Online',
                     'tab' => 'Master',
                     'level' => 'PG',
-                    'duration' => '2 Year',
+                    'duration' => '2 Years',
                     'description' => 'The Master of Computer Applications program offers learners advanced technical and computing skills that align with current IT industry trends.',
                     'eligibility' => "Bachelor's degree from a recognized university. Minimum 50% aggregate marks; 45% for SC/ST/OBC categories.",
                     'link' => '#'
@@ -365,7 +365,7 @@ if (!function_exists('sode_get_university_courses_data')) {
                     'mode' => 'Online',
                     'tab' => 'Bachelor',
                     'level' => 'UG',
-                    'duration' => '3 Year',
+                    'duration' => '3 Years',
                     'description' => 'This program offers a structured curriculum in computer applications and technology.',
                     'eligibility' => "10+2 or equivalent qualification from a recognized board. Minimum 45% aggregate marks; 40% for SC/ST/OBC categories.",
                     'link' => '#'
@@ -378,7 +378,7 @@ if (!function_exists('sode_get_university_courses_data')) {
                     'mode' => 'Online',
                     'tab' => 'Bachelor',
                     'level' => 'UG',
-                    'duration' => '3 Year',
+                    'duration' => '3 Years',
                     'description' => 'BBA offers foundational knowledge of business administration and includes learning areas such as digital marketing and business analytics.',
                     'eligibility' => "10+2 or equivalent qualification from a recognized board. Minimum 45% aggregate marks; 40% for SC/ST/OBC categories.",
                     'link' => '#'
@@ -391,7 +391,7 @@ if (!function_exists('sode_get_university_courses_data')) {
                     'mode' => 'Online',
                     'tab' => 'Bachelor',
                     'level' => 'UG',
-                    'duration' => '3 Year',
+                    'duration' => '3 Years',
                     'description' => 'This program provides access to basic knowledge of finance, accounting and emerging Business technologies.',
                     'eligibility' => "10+2 or equivalent qualification from a recognized board. Minimum 45% aggregate marks; 40% for SC/ST/OBC categories.",
                     'link' => '#'
@@ -404,6 +404,69 @@ if (!function_exists('sode_get_university_courses_data')) {
         }
 
         return $courses_data;
+    }
+}
+
+/**
+ * Render duration and per-semester fee meta row for course cards
+ */
+if (!function_exists('sode_render_course_card_meta')) {
+    function sode_render_course_card_meta($c)
+    {
+        $duration = trim((string) ($c['duration'] ?? ''));
+        if ($duration !== '' && stripos($duration, 'year') !== false && stripos($duration, 'years') === false) {
+            $duration = preg_replace('/\byear\b/i', 'Years', $duration);
+        }
+
+        $raw_per_sem = trim((string) ($c['per_sem_fee'] ?? ''));
+        $raw_total = trim((string) ($c['total_fee'] ?? ''));
+        $fee_text = '';
+
+        if ($raw_per_sem !== '') {
+            $fee_num = preg_replace('/^(INR|RS\.?|₹|\$)\s*/i', '', $raw_per_sem);
+            $fee_num = preg_replace('/\s*\/\s*(sem|semester)\s*$/i', '', trim($fee_num));
+            $fee_num = trim($fee_num);
+            if ($fee_num !== '' && $fee_num !== '-' && strcasecmp($fee_num, 'N/A') !== 0) {
+                $fee_text = '₹' . $fee_num . ' / Sem';
+            }
+        } elseif ($raw_total !== '') {
+            $fee_num = preg_replace('/^(INR|RS\.?|₹|\$)\s*/i', '', $raw_total);
+            $fee_num = trim($fee_num);
+            if ($fee_num !== '' && $fee_num !== '-' && strcasecmp($fee_num, 'N/A') !== 0) {
+                $fee_text = '₹' . $fee_num;
+            }
+        }
+
+        ob_start();
+        ?>
+        <div class="sode-course-meta">
+            <span class="sode-course-meta-item">
+                <svg class="sode-course-cal-icon" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                </svg>
+                <span class="sode-course-duration-text"><?php echo esc_html($duration); ?></span>
+            </span>
+            <?php if ($fee_text !== ''): ?>
+                <span class="sode-course-meta-item">
+                    <svg class="sode-course-fee-icon" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                        <line x1="8" y1="7" x2="16" y2="7"></line>
+                        <line x1="8" y1="11" x2="16" y2="11"></line>
+                    </svg>
+                    <span class="sode-course-fee-text"><?php echo esc_html($fee_text); ?></span>
+                </span>
+            <?php endif; ?>
+        </div>
+        <?php
+        return ob_get_clean();
     }
 }
 
@@ -528,18 +591,7 @@ if (!function_exists('sode_courses_tabs_render')) {
                                                     </div>
 
                                                     <div class="sode-course-footer">
-                                                        <div class="sode-course-meta">
-                                                            <svg class="sode-course-cal-icon" viewBox="0 0 24 24" fill="none"
-                                                                stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                                                stroke-linejoin="round">
-                                                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                                                                <line x1="16" y1="2" x2="16" y2="6"></line>
-                                                                <line x1="8" y1="2" x2="8" y2="6"></line>
-                                                                <line x1="3" y1="10" x2="21" y2="10"></line>
-                                                            </svg>
-                                                            <span
-                                                                class="sode-course-duration-text"><?php echo esc_html($c['duration']); ?></span>
-                                                        </div>
+                                                        <?php echo sode_render_course_card_meta($c); ?>
 
                                                         <div class="sode-course-action">
                                                             <?php if (!empty($atts['btn_action']) && $atts['btn_action'] === 'counseling'): ?>
@@ -631,18 +683,7 @@ if (!function_exists('sode_courses_tabs_render')) {
                                                     </div>
 
                                                     <div class="sode-course-footer">
-                                                        <div class="sode-course-meta">
-                                                            <svg class="sode-course-cal-icon" viewBox="0 0 24 24" fill="none"
-                                                                stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                                                stroke-linejoin="round">
-                                                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                                                                <line x1="16" y1="2" x2="16" y2="6"></line>
-                                                                <line x1="8" y1="2" x2="8" y2="6"></line>
-                                                                <line x1="3" y1="10" x2="21" y2="10"></line>
-                                                            </svg>
-                                                            <span
-                                                                class="sode-course-duration-text"><?php echo esc_html($c['duration']); ?></span>
-                                                        </div>
+                                                        <?php echo sode_render_course_card_meta($c); ?>
 
                                                         <div class="sode-course-action">
                                                             <?php if (!empty($atts['btn_action']) && $atts['btn_action'] === 'counseling'): ?>
@@ -844,22 +885,33 @@ if (!function_exists('sode_courses_tabs_render')) {
             #<?php echo esc_attr($unique_id); ?> .sode-course-meta {
                 display: flex;
                 align-items: center;
-                gap: 8px;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 8px 12px;
                 margin-bottom: 14px;
                 color: #0f172a;
             }
 
-            #<?php echo esc_attr($unique_id); ?> .sode-course-cal-icon {
+            #<?php echo esc_attr($unique_id); ?> .sode-course-meta-item {
+                display: inline-flex;
+                align-items: center;
+                gap: 7px;
+            }
+
+            #<?php echo esc_attr($unique_id); ?> .sode-course-cal-icon,
+            #<?php echo esc_attr($unique_id); ?> .sode-course-fee-icon {
                 width: 15px;
                 height: 15px;
                 stroke: #0f172a;
                 flex-shrink: 0;
             }
 
-            #<?php echo esc_attr($unique_id); ?> .sode-course-duration-text {
+            #<?php echo esc_attr($unique_id); ?> .sode-course-duration-text,
+            #<?php echo esc_attr($unique_id); ?> .sode-course-fee-text {
                 font-size: 13px;
                 font-weight: 600;
                 color: #0f172a;
+                white-space: nowrap;
             }
 
             #<?php echo esc_attr($unique_id); ?> .sode-course-btn {
