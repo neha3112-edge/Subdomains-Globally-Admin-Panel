@@ -339,6 +339,7 @@ if (!function_exists('sode_bust_university_cache')) {
                     Sode_Redis::del("api:courses:" . $clean_s);
                     Sode_Redis::del("api:university_banner:" . $clean_s);
                     Sode_Redis::del("api:form_config:" . md5($slug));
+                    Sode_Redis::del("api:form_config:v2:" . md5($slug));
                     Sode_Redis::del("api:university_programmes:" . md5($slug));
                     Sode_Redis::del("api:university_fees_table:" . md5($slug));
                     Sode_Redis::flushPattern("*" . $clean_s . "*");
@@ -878,5 +879,76 @@ if (!function_exists('sode_resolve_course_eligibility')) {
         }
 
         return $defaults['fallback'] ?? '10+2 / Graduation as per university norms';
+    }
+}
+
+/**
+ * Sync university allowed_courses_json keys/levels with live Form Courses Master table
+ */
+if (!function_exists('sode_sync_allowed_courses_with_master')) {
+    function sode_sync_allowed_courses_with_master($db, $allowed_courses_raw)
+    {
+        $raw_str = trim((string) $allowed_courses_raw);
+        if ($raw_str === '' || $raw_str[0] !== '[') {
+            return $allowed_courses_raw;
+        }
+
+        $decoded = json_decode($raw_str, true);
+        if (!is_array($decoded)) {
+            return $allowed_courses_raw;
+        }
+
+        static $master_by_label = null;
+        if ($master_by_label === null) {
+            $master_by_label = [];
+            if (!$db && function_exists('get_db_connection')) {
+                try {
+                    $db = get_db_connection();
+                } catch (Exception $e) {}
+            }
+            if ($db) {
+                try {
+                    $rows = $db->query("SELECT display_label, form_key, level FROM form_courses WHERE is_active = 1")->fetchAll(PDO::FETCH_ASSOC);
+                    foreach ($rows as $r) {
+                        $lbl_k = function_exists('mb_strtolower') ? mb_strtolower(trim($r['display_label'] ?? '')) : strtolower(trim($r['display_label'] ?? ''));
+                        if ($lbl_k !== '' && !empty($r['form_key'])) {
+                            $master_by_label[$lbl_k] = [
+                                'key'   => trim($r['form_key']),
+                                'level' => trim($r['level'] ?? 'PG'),
+                            ];
+                        }
+                    }
+                } catch (Exception $e) {}
+            }
+        }
+
+        if (empty($master_by_label)) {
+            return $allowed_courses_raw;
+        }
+
+        $changed = false;
+        foreach ($decoded as &$c_row) {
+            if (!is_array($c_row) || !empty($c_row['is_custom'])) {
+                continue;
+            }
+            $lbl_raw = trim((string) ($c_row['label'] ?? ''));
+            $lbl_k = function_exists('mb_strtolower') ? mb_strtolower($lbl_raw) : strtolower($lbl_raw);
+            if ($lbl_k !== '' && isset($master_by_label[$lbl_k])) {
+                $m = $master_by_label[$lbl_k];
+                if (($c_row['key'] ?? '') !== $m['key'] || ($c_row['level'] ?? '') !== $m['level']) {
+                    $c_row['key']   = $m['key'];
+                    $c_row['level'] = $m['level'];
+                    $changed = true;
+                }
+            }
+        }
+        unset($c_row);
+
+        if (!$changed) {
+            return $allowed_courses_raw;
+        }
+
+        $reencoded = json_encode($decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return $reencoded !== false ? $reencoded : $allowed_courses_raw;
     }
 }

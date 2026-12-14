@@ -40,12 +40,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             try {
                 if ($course_id > 0) {
+                    $old_fc_stmt = $db->prepare("SELECT display_label, form_key FROM form_courses WHERE id = ?");
+                    $old_fc_stmt->execute([$course_id]);
+                    $old_fc = $old_fc_stmt->fetch(PDO::FETCH_ASSOC);
+
                     $stmt = $db->prepare("
                         UPDATE form_courses 
                         SET display_label = ?, form_key = ?, level = ?, sort_order = ?, is_active = ?, updated_at = NOW()
                         WHERE id = ?
                     ");
                     $stmt->execute([$display_label, $form_key, $level, $sort_order, $is_active, $course_id]);
+
+                    // Sync updated display_label, form_key, and level into university_form_configs.allowed_courses_json
+                    try {
+                        $old_lbl_l = $old_fc ? mb_strtolower(trim($old_fc['display_label'] ?? '')) : '';
+                        $new_lbl_l = mb_strtolower($display_label);
+                        $cfg_rows = $db->query("SELECT id, allowed_courses_json FROM university_form_configs WHERE allowed_courses_json IS NOT NULL AND allowed_courses_json != ''")->fetchAll(PDO::FETCH_ASSOC);
+                        $upd_cfg = $db->prepare("UPDATE university_form_configs SET allowed_courses_json = ? WHERE id = ?");
+                        foreach ($cfg_rows as $cr) {
+                            $arr = json_decode($cr['allowed_courses_json'], true);
+                            if (!is_array($arr)) continue;
+                            $row_changed = false;
+                            foreach ($arr as &$item) {
+                                if (!is_array($item) || !empty($item['is_custom'])) continue;
+                                $item_lbl_l = mb_strtolower(trim((string) ($item['label'] ?? '')));
+                                if ($item_lbl_l !== '' && ($item_lbl_l === $old_lbl_l || $item_lbl_l === $new_lbl_l)) {
+                                    $item['label'] = $display_label;
+                                    $item['key']   = $form_key;
+                                    $item['level'] = $level;
+                                    $row_changed = true;
+                                }
+                            }
+                            unset($item);
+                            if ($row_changed) {
+                                $upd_cfg->execute([json_encode($arr, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $cr['id']]);
+                            }
+                        }
+                    } catch (Exception $e) {}
 
                     if (function_exists('log_activity')) {
                         log_activity('UPDATE', 'settings', "Updated Form Course '{$display_label}' ({$form_key})", [

@@ -8,7 +8,7 @@ header('Expires: 0');
 require_once dirname(__DIR__) . '/config/config.php';
 
 $uni_slug = trim($_GET['uni'] ?? '');
-$cache_key = 'api:form_config:' . md5($uni_slug);
+$cache_key = 'api:form_config:v2:' . md5($uni_slug);
 $cached_response = Sode_Redis::get($cache_key);
 if ($cached_response !== null) {
     header('X-Cache: HIT (Redis)');
@@ -76,7 +76,7 @@ $response = [
     'crm_api_url' => $global_crm_url,
     'crm_api_key' => $global_crm_key,
     'crm_secret' => $global_crm_secret,
-    'allowed_courses_json' => !empty($cfg['allowed_courses_json']) ? $cfg['allowed_courses_json'] : 'MBA, MCA, MCOM, MA, MSC, MLIS, BBA, BCA, BCOM, BA, BSC, BLIS, Other'
+    'allowed_courses_json' => !empty($cfg['allowed_courses_json']) ? (function_exists('sode_sync_allowed_courses_with_master') ? sode_sync_allowed_courses_with_master($db, $cfg['allowed_courses_json']) : $cfg['allowed_courses_json']) : 'MBA, MCA, MCOM, MA, MSC, MLIS, BBA, BCA, BCOM, BA, BSC, BLIS, Other'
 ];
 
 Sode_Redis::set($cache_key, $response, 86400);

@@ -128,6 +128,9 @@ if (!function_exists('sode_get_university_form_config')) {
                             $row['brevo_api_url'] = $global_rows['brevo_api_url'] ?? (getenv('BREVO_API_URL') ?: 'https://api.brevo.com/v3/contacts');
                             $row['brevo_api_key'] = $global_rows['brevo_api_key'] ?? (getenv('BREVO_API_KEY') ?: '');
                             $row['gallabox_webhook_url'] = $global_rows['gallabox_webhook_url'] ?? (getenv('GALLABOX_WEBHOOK_URL') ?: '');
+                            if (!empty($row['allowed_courses_json']) && function_exists('sode_sync_allowed_courses_with_master')) {
+                                $row['allowed_courses_json'] = sode_sync_allowed_courses_with_master($db, $row['allowed_courses_json']);
+                            }
                             return $row;
                         }
                     }
