@@ -49,7 +49,7 @@ if (!function_exists('shortcode_atts')) {
  * Format fee amount with currency prefix
  */
 if (!function_exists('sode_format_fee_display')) {
-    function sode_format_fee_display($amount, $currency = 'INR')
+    function sode_format_fee_display($amount, $currency = '₹')
     {
         $val = trim((string) $amount);
         if ($val === '') {
@@ -64,8 +64,16 @@ if (!function_exists('sode_format_fee_display')) {
             return '';
         }
 
-        // Return formatted as "INR 61,000"
-        return trim($currency) . ' ' . $cleaned;
+        $currency_clean = trim((string) $currency);
+        if ($currency_clean === '' || preg_match('/^(INR|RS\.?)$/i', $currency_clean)) {
+            $currency_clean = '₹';
+        }
+
+        // Return formatted as "₹32,875" (no gap for ₹)
+        if ($currency_clean === '₹') {
+            return '₹' . $cleaned;
+        }
+        return $currency_clean . ' ' . $cleaned;
     }
 }
 
@@ -267,7 +275,7 @@ if (!function_exists('sode_course_fees_render')) {
             'university' => '',
             'course' => 'mba',
             'mode' => 'Online',
-            'currency' => 'INR',
+            'currency' => '₹',
             'show_per_semester' => '',
             'class' => '',
         ], $atts, 'course_fees');
@@ -275,7 +283,10 @@ if (!function_exists('sode_course_fees_render')) {
         $uni = !empty($atts['uni']) ? $atts['uni'] : $atts['university'];
         $course = $atts['course'];
         $mode = $atts['mode'];
-        $currency = !empty($atts['currency']) ? trim($atts['currency']) : 'INR';
+        $currency = !empty($atts['currency']) ? trim($atts['currency']) : '₹';
+        if (preg_match('/^(INR|RS\.?)$/i', $currency)) {
+            $currency = '₹';
+        }
         $hide_per_sem = in_array(strtolower(trim((string) ($atts['show_per_semester'] ?? ''))), ['false', '0', 'no', 'off']);
         $custom_class = trim($atts['class'] ?? '');
 
@@ -328,12 +339,13 @@ if (!function_exists('sode_course_fees_render')) {
 
         // Fallback default sample if empty to avoid broken UI
         if (empty($rows)) {
+            $prefix = ($currency === '₹') ? '₹' : ($currency . ' ');
             $rows = [
-                ['component' => 'One-time Processing Fee', 'amount' => $currency . ' 500'],
-                ['component' => 'Per Semester Fee', 'amount' => $currency . ' 15,250'],
-                ['component' => 'Tuition Fee', 'amount' => $currency . ' 61,000'],
-                ['component' => 'Examination Fee', 'amount' => $currency . ' 3,750'],
-                ['component' => 'Total Program Fee', 'amount' => $currency . ' 1,30,000'],
+                ['component' => 'One-time Processing Fee', 'amount' => $prefix . '500'],
+                ['component' => 'Per Semester Fee', 'amount' => $prefix . '15,250'],
+                ['component' => 'Tuition Fee', 'amount' => $prefix . '61,000'],
+                ['component' => 'Examination Fee', 'amount' => $prefix . '3,750'],
+                ['component' => 'Total Program Fee', 'amount' => $prefix . '1,30,000'],
             ];
         }
 
@@ -346,7 +358,7 @@ if (!function_exists('sode_course_fees_render')) {
                 <table class="sode-fees-table">
                     <thead>
                         <tr>
-                            <th class="sode-fees-th-component">FEE COMPONENT</th>
+                            <th class="sode-fees-th-component">FEE COMPONENTS</th>
                             <th class="sode-fees-th-amount">AMOUNT</th>
                         </tr>
                     </thead>
