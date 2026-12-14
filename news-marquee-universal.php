@@ -193,7 +193,9 @@ if (!function_exists('sode_news_marquee_render')) {
         // Apply Placeholders Replacement on client side
         $uni_name = $uni_info['full_name'] ?? ($uni_slug ? ucwords(str_replace('-', ' ', $uni_slug)) : 'University');
         $uni_short = $uni_info['short_name'] ?? strtoupper($uni_slug ?: 'UNI');
-        $y = date('Y');
+        $y = function_exists('get_site_year') ? get_site_year() : date('Y');
+        $next_y = function_exists('get_site_next_year') ? get_site_next_year() : (string) ((int) $y + 1);
+        $sess = function_exists('get_site_session') ? get_site_session() : ($y . '-' . substr($next_y, -2));
 
         $processed_news = [];
         foreach ($news_items as $item) {
@@ -208,8 +210,8 @@ if (!function_exists('sode_news_marquee_render')) {
                 '{UNIVERSITY_SHORT_NAME}' => $uni_short,
                 '{university_short_name}' => $uni_short,
                 '$YEAR$' => $y,
-                '$session$' => $y . '-' . substr((string) ((int) $y + 1), -2),
-                '$nextyear$' => (string) ((int) $y + 1),
+                '$nextyear$' => $next_y,
+                '$session$' => $sess,
             ];
 
             foreach ($replacements as $find => $repl) {

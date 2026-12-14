@@ -227,10 +227,21 @@ if (!function_exists('sode_job_roles_table_render')) {
     $table_heading = isset($course_data['heading']) ? $course_data['heading'] : '';
     $table_description = isset($course_data['description']) ? $course_data['description'] : '';
 
-    // Replace $YEAR$, {YEAR}, etc.
+    // Replace $YEAR$, {YEAR}, $session$, $nextyear$ from Global Keys
     $current_year = function_exists('get_site_year') ? get_site_year() : date('Y');
-    $table_heading = str_ireplace(['$YEAR$', '{YEAR}', '{{YEAR}}'], $current_year, $table_heading);
-    $table_description = str_ireplace(['$YEAR$', '{YEAR}', '{{YEAR}}'], $current_year, $table_description);
+    $next_year = function_exists('get_site_next_year') ? get_site_next_year() : (string) ((int) $current_year + 1);
+    $site_session = function_exists('get_site_session') ? get_site_session() : ($current_year . '-' . substr($next_year, -2));
+    $year_repls = [
+        '$YEAR$'     => $current_year,
+        '{YEAR}'     => $current_year,
+        '{{YEAR}}'   => $current_year,
+        '$nextyear$' => $next_year,
+        '{nextyear}' => $next_year,
+        '$session$'  => $site_session,
+        '{session}'  => $site_session,
+    ];
+    $table_heading = str_ireplace(array_keys($year_repls), array_values($year_repls), $table_heading);
+    $table_description = str_ireplace(array_keys($year_repls), array_values($year_repls), $table_description);
 
     $columns = !empty($course_data['columns']) ? $course_data['columns'] : ["Job Roles", "Roles Description", "Salary Range in India"];
     $roles = $course_data['roles'];

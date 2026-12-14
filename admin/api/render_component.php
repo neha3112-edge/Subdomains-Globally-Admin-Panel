@@ -28,6 +28,80 @@ if (file_exists($admin_dir . '/config/config.php')) {
     require_once $admin_dir . '/config/config.php';
 }
 
+// Dynamic Global Keys Resolver ($YEAR$, $session$, $nextyear$, etc.) for all SSR components
+if (!function_exists('sode_get_dynamic_global_keys_map')) {
+    function sode_get_dynamic_global_keys_map()
+    {
+        static $cached_map = null;
+        if ($cached_map !== null) {
+            return $cached_map;
+        }
+        $cached_map = [];
+
+        if (class_exists('Sode_Redis') && Sode_Redis::isAvailable()) {
+            $cached_k = Sode_Redis::get('api:keys:global');
+            if ($cached_k && is_array($cached_k) && !empty($cached_k['keys']) && is_array($cached_k['keys'])) {
+                $cached_map = $cached_k['keys'];
+                return $cached_map;
+            }
+        }
+
+        if (function_exists('get_db_connection')) {
+            try {
+                $db = get_db_connection();
+                if ($db) {
+                    $stmt = $db->query("SELECT key_code, key_value FROM global_keys WHERE is_active = 1");
+                    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+                        $cached_map[$row['key_code']] = $row['key_value'];
+                    }
+                }
+            } catch (Exception $e) {
+            }
+        }
+        return $cached_map;
+    }
+}
+
+if (!function_exists('sode_get_dynamic_global_key')) {
+    function sode_get_dynamic_global_key($code, $fallback = '')
+    {
+        $map = sode_get_dynamic_global_keys_map();
+        $bare = trim((string) $code, " \t\n\r\0\x0B\${}[]");
+        foreach ([$code, '$' . $bare . '$', '{' . $bare . '}', '{{' . $bare . '}}', $bare] as $cand) {
+            if (isset($map[$cand]) && trim((string) $map[$cand]) !== '') {
+                return trim((string) $map[$cand]);
+            }
+        }
+        foreach ($map as $k => $v) {
+            if (strcasecmp(trim((string) $k, '$[]{}'), $bare) === 0 && trim((string) $v) !== '') {
+                return trim((string) $v);
+            }
+        }
+        return $fallback;
+    }
+}
+
+if (!function_exists('get_site_year')) {
+    function get_site_year()
+    {
+        return sode_get_dynamic_global_key('$YEAR$', date('Y'));
+    }
+}
+if (!function_exists('get_site_next_year')) {
+    function get_site_next_year()
+    {
+        $y = (int) get_site_year();
+        return sode_get_dynamic_global_key('$nextyear$', (string) ($y + 1));
+    }
+}
+if (!function_exists('get_site_session')) {
+    function get_site_session()
+    {
+        $y = (int) get_site_year();
+        return sode_get_dynamic_global_key('$session$', $y . '-' . substr((string) ($y + 1), -2));
+    }
+}
+
 require_once $root_dir . '/lead-form-universal.php';
 require_once $root_dir . '/education-banner-universal.php';
 require_once $root_dir . '/news-marquee-universal.php';

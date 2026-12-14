@@ -196,12 +196,16 @@ if (!function_exists('sode_announcements_list_render')) {
             }
         }
 
+        $y = function_exists('get_site_year') ? get_site_year() : date('Y');
+        $next_y = function_exists('get_site_next_year') ? get_site_next_year() : (string) ((int) $y + 1);
+        $sess = function_exists('get_site_session') ? get_site_session() : ($y . '-' . substr($next_y, -2));
+
         // Fallback default sample announcements if database has no items yet
         if (empty($news_items)) {
             $news_items = [
                 [
-                    'title' => 'Admission Deadline Extended to 15th October ' . date('Y') . ' for the latest academic session.',
-                    'description' => '{UNIVERSITY_NAME} Online has extended the admission deadline for the ' . date('Y') . '-' . substr((string) ((int) date('Y') + 1), -2) . ' academic session. Students can submit the application form before 15th October ' . date('Y') . '.',
+                    'title' => 'Admission Deadline Extended to 15th October ' . $y . ' for the latest academic session.',
+                    'description' => '{UNIVERSITY_NAME} Online has extended the admission deadline for the ' . $sess . ' academic session. Students can submit the application form before 15th October ' . $y . '.',
                     'published_date' => date('jS M Y'),
                     'link' => '#',
                 ],
@@ -212,13 +216,13 @@ if (!function_exists('sode_announcements_list_render')) {
                     'link' => '#',
                 ],
                 [
-                    'title' => '{UNIVERSITY_SHORT_NAME} Online Convocation ' . date('Y') . ' — Details Announced',
-                    'description' => 'Learners seeking their online degree in the Convocation for the academic year of ' . date('Y') . ' can apply with a form. Mention accurate details and more to get your degree.',
+                    'title' => '{UNIVERSITY_SHORT_NAME} Online Convocation ' . $y . ' — Details Announced',
+                    'description' => 'Learners seeking their online degree in the Convocation for the academic year of ' . $y . ' can apply with a form. Mention accurate details and more to get your degree.',
                     'published_date' => date('jS M Y'),
                     'link' => '#',
                 ],
                 [
-                    'title' => 'Semester Exam Schedule Released for ' . date('Y'),
+                    'title' => 'Semester Exam Schedule Released for ' . $y,
                     'description' => '{UNIVERSITY_SHORT_NAME} has published several examination-related circulars and timetables for ' . date('F Y') . '. Recent updates include Summer Term Examinations, supplementary examinations, and other program-specific schedules.',
                     'published_date' => date('jS M Y'),
                     'link' => '#',
@@ -229,7 +233,6 @@ if (!function_exists('sode_announcements_list_render')) {
         // Apply Placeholders Replacement
         $uni_name = $uni_info['full_name'] ?? ($uni_slug ? ucwords(str_replace('-', ' ', $uni_slug)) : 'University');
         $uni_short = $uni_info['short_name'] ?? strtoupper($uni_slug ?: 'UNI');
-        $y = date('Y');
 
         $replacements = [
             '{UNIVERSITY_NAME}' => $uni_name,
@@ -239,8 +242,8 @@ if (!function_exists('sode_announcements_list_render')) {
             '{MODE}' => $uni_info['mode'] ?? 'Online & Distance',
             '{mode}' => $uni_info['mode'] ?? 'Online & Distance',
             '$YEAR$' => $y,
-            '$nextyear$' => (string) ((int) $y + 1),
-            '$session$' => $y . '-' . substr((string) ((int) $y + 1), -2),
+            '$nextyear$' => $next_y,
+            '$session$' => $sess,
         ];
 
         ob_start();

@@ -559,12 +559,33 @@ if ( ! function_exists( 'wp_rand' ) ) {
 // ==========================================================
 // 10. SITE YEAR / SESSION HELPERS
 // ==========================================================
+if ( ! function_exists( 'sode_stub_global_key' ) ) {
+    function sode_stub_global_key( $code, $fallback ) {
+        static $map = null;
+        if ( $map === null ) {
+            $map = [];
+            if ( function_exists( 'get_db_connection' ) ) {
+                try {
+                    $db = get_db_connection();
+                    if ( $db ) {
+                        $stmt = $db->query( "SELECT key_code, key_value FROM global_keys WHERE is_active = 1" );
+                        while ( $row = $stmt->fetch( PDO::FETCH_ASSOC ) ) {
+                            $map[ $row['key_code'] ] = $row['key_value'];
+                        }
+                    }
+                } catch ( Exception $e ) {}
+            }
+        }
+        return ( isset( $map[ $code ] ) && trim( (string) $map[ $code ] ) !== '' ) ? trim( (string) $map[ $code ] ) : $fallback;
+    }
+}
+
 if ( ! function_exists( 'get_site_year' ) ) {
     /**
      * @return string
      */
     function get_site_year() {
-        return date( 'Y' );
+        return sode_stub_global_key( '$YEAR$', date( 'Y' ) );
     }
 }
 
@@ -573,7 +594,8 @@ if ( ! function_exists( 'get_site_session' ) ) {
      * @return string
      */
     function get_site_session() {
-        return '2026-27';
+        $y = (int) get_site_year();
+        return sode_stub_global_key( '$session$', $y . '-' . substr( (string) ( $y + 1 ), -2 ) );
     }
 }
 
@@ -582,7 +604,8 @@ if ( ! function_exists( 'get_site_next_year' ) ) {
      * @return string
      */
     function get_site_next_year() {
-        return '2027';
+        $y = (int) get_site_year();
+        return sode_stub_global_key( '$nextyear$', (string) ( $y + 1 ) );
     }
 }
 
