@@ -86,6 +86,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 set_flash_message('Global key created successfully!', 'success');
             }
+
+            // Sync default date global keys back into global_settings so Default Dates & Banner stay aligned
+            $date_key_sync_map = [
+                '$DEFAULT_ADMISSION_LAST_DATE$'  => 'default_admission_last_date',
+                '$DEFAULT_EXAM_DATE$'            => 'default_exam_date',
+                '$DEFAULT_EXTENDED_EXAM_DATE$'   => 'default_extended_exam_date',
+                '$DEFAULT_ADMISSION_START_DATE$' => 'default_admission_start_date',
+                '$DEFAULT_ASSIGNMENT_DATE$'      => 'default_assignment_date',
+            ];
+            if (isset($date_key_sync_map[$key_code])) {
+                try {
+                    $sync_val = function_exists('sode_format_admin_date_for_db') ? sode_format_admin_date_for_db($key_value) : $key_value;
+                    $sync_stmt = $db->prepare("
+                        INSERT INTO global_settings (setting_key, setting_value, setting_group)
+                        VALUES (?, ?, 'dates')
+                        ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = NOW()
+                    ");
+                    $sync_stmt->execute([$date_key_sync_map[$key_code], $sync_val]);
+                } catch (Exception $e) {}
+            }
+
             // Auto-flush cache on all active subdomains
             sode_bust_all_subdomain_caches($db);
             redirect(BASE_URL . '/modules/global_keys/index.php');

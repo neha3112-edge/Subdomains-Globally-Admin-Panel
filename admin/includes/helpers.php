@@ -657,16 +657,18 @@ if (!function_exists('get_site_branding')) {
 }
 
 /**
- * Format date for database storage in standard format "15 Nov 2026"
+ * Format date for database storage (converts ISO YYYY-MM-DD to "15 Nov 2026", preserves custom/ordinal formats like "31st Dec 2026" or keys)
  */
 if (!function_exists('sode_format_admin_date_for_db')) {
     function sode_format_admin_date_for_db($raw)
     {
         $raw = trim($raw ?? '');
         if (empty($raw)) return '';
-        $ts = strtotime($raw);
-        if ($ts !== false && $ts > 0) {
-            return date('d M Y', $ts); // e.g. "15 Nov 2026"
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) {
+            $ts = strtotime($raw);
+            if ($ts !== false && $ts > 0) {
+                return date('d M Y', $ts); // e.g. "15 Nov 2026"
+            }
         }
         return $raw;
     }
@@ -712,7 +714,7 @@ if (!function_exists('sode_format_news_date_for_db')) {
 if (!function_exists('sode_get_default_dates')) {
     function sode_get_default_dates($db = null)
     {
-        $current_year = date('Y');
+        $current_year = function_exists('get_site_year') ? get_site_year() : date('Y');
         $defaults = [
             'admission_last_date'  => '30 Sep ' . $current_year,
             'exam_date'            => '15 Dec ' . $current_year,
@@ -731,22 +733,54 @@ if (!function_exists('sode_get_default_dates')) {
             try {
                 $stmt = $db->query("SELECT setting_key, setting_value FROM global_settings WHERE setting_group = 'dates'");
                 $rows = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
-                if (!empty($rows['default_admission_last_date'])) {
-                    $defaults['admission_last_date'] = sode_format_admin_date_for_db($rows['default_admission_last_date']);
+                $setting_map = [
+                    'default_admission_last_date'  => 'admission_last_date',
+                    'default_exam_date'            => 'exam_date',
+                    'default_extended_exam_date'   => 'extended_exam_date',
+                    'default_admission_start_date' => 'admission_start_date',
+                    'default_assignment_date'      => 'assignment_date',
+                ];
+                foreach ($setting_map as $s_key => $d_key) {
+                    if (!empty($rows[$s_key])) {
+                        $defaults[$d_key] = sode_format_admin_date_for_db($rows[$s_key]);
+                    }
                 }
-                if (!empty($rows['default_exam_date'])) {
-                    $defaults['exam_date'] = sode_format_admin_date_for_db($rows['default_exam_date']);
+
+                // Prefer Global Keys values if configured in Global Keys module
+                $gk_stmt = $db->query("
+                    SELECT key_code, key_value 
+                    FROM global_keys 
+                    WHERE is_active = 1 
+                      AND key_code IN (
+                          '\$YEAR\$',
+                          '\$DEFAULT_ADMISSION_LAST_DATE\$',
+                          '\$DEFAULT_EXAM_DATE\$',
+                          '\$DEFAULT_EXTENDED_EXAM_DATE\$',
+                          '\$DEFAULT_ADMISSION_START_DATE\$',
+                          '\$DEFAULT_ASSIGNMENT_DATE\$'
+                      )
+                ");
+                $gk_rows = $gk_stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+                if (!empty($gk_rows['$YEAR$'])) {
+                    $current_year = trim($gk_rows['$YEAR$']);
                 }
-                if (!empty($rows['default_extended_exam_date'])) {
-                    $defaults['extended_exam_date'] = sode_format_admin_date_for_db($rows['default_extended_exam_date']);
-                }
-                if (!empty($rows['default_admission_start_date'])) {
-                    $defaults['admission_start_date'] = sode_format_admin_date_for_db($rows['default_admission_start_date']);
-                }
-                if (!empty($rows['default_assignment_date'])) {
-                    $defaults['assignment_date'] = sode_format_admin_date_for_db($rows['default_assignment_date']);
+                $gk_map = [
+                    '$DEFAULT_ADMISSION_LAST_DATE$'  => 'admission_last_date',
+                    '$DEFAULT_EXAM_DATE$'            => 'exam_date',
+                    '$DEFAULT_EXTENDED_EXAM_DATE$'   => 'extended_exam_date',
+                    '$DEFAULT_ADMISSION_START_DATE$' => 'admission_start_date',
+                    '$DEFAULT_ASSIGNMENT_DATE$'      => 'assignment_date',
+                ];
+                foreach ($gk_map as $gk_code => $d_key) {
+                    if (!empty($gk_rows[$gk_code])) {
+                        $defaults[$d_key] = sode_format_admin_date_for_db($gk_rows[$gk_code]);
+                    }
                 }
             } catch (Exception $e) {}
+        }
+
+        foreach ($defaults as $k => $v) {
+            $defaults[$k] = str_ireplace(['$YEAR$', '{YEAR}', '{{YEAR}}'], $current_year, $v);
         }
 
         return $defaults;

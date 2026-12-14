@@ -331,8 +331,8 @@ function edu_banner_shortcode($atts)
     $mobile_bg = sode_normalize_asset_url(!empty($uni_data['mobile_banner_bg']) ? $uni_data['mobile_banner_bg'] : 'uploads/2026/07/mobile_new_bg_main.png');
     $logo_url = sode_normalize_asset_url(!empty($uni_data['logo_url']) ? $uni_data['logo_url'] : 'uploads/2026/08/DSU-online-Logo-2.png');
     $campus_mobile_img = sode_normalize_asset_url(!empty($uni_data['campus_mobile_img']) ? $uni_data['campus_mobile_img'] : 'uploads/2026/08/DSU-Mobile-Image-2.png');
-    $def_dates = function_exists('sode_get_default_dates') ? sode_get_default_dates() : ['admission_last_date' => '30 Sep ' . date('Y')];
-    $raw_admission_date = !empty($uni_data['admission_last_date']) ? $uni_data['admission_last_date'] : ($def_dates['admission_last_date'] ?? '');
+    $def_dates = function_exists('sode_get_default_dates') ? sode_get_default_dates() : ['admission_last_date' => '30 Sep ' . (function_exists('get_site_year') ? get_site_year() : date('Y'))];
+    $raw_admission_date = !empty($uni_data['admission_last_date']) ? $uni_data['admission_last_date'] : (!empty($uni_data['global_keys']['$DEFAULT_ADMISSION_LAST_DATE$']) ? $uni_data['global_keys']['$DEFAULT_ADMISSION_LAST_DATE$'] : ($def_dates['admission_last_date'] ?? ''));
     $db_admission_date = function_exists('sode_format_admin_date_for_db') ? sode_format_admin_date_for_db($raw_admission_date) : $raw_admission_date;
 
     // Global keys & Dynamic replacements
@@ -384,14 +384,16 @@ function edu_banner_shortcode($atts)
                 $heading = str_replace($gk_key, $gk_val, $heading);
                 $subheading = str_replace($gk_key, $gk_val, $subheading);
                 $description = str_replace($gk_key, $gk_val, $description);
+                $db_admission_date = str_replace($gk_key, $gk_val, $db_admission_date);
             }
         }
     }
     // Guaranteed $YEAR$ replacement fallback
-    $current_year = !empty($uni_data['global_keys']['$YEAR$']) ? $uni_data['global_keys']['$YEAR$'] : date('Y');
+    $current_year = !empty($uni_data['global_keys']['$YEAR$']) ? $uni_data['global_keys']['$YEAR$'] : (function_exists('get_site_year') ? get_site_year() : date('Y'));
     $heading = str_replace('$YEAR$', $current_year, $heading);
     $subheading = str_replace('$YEAR$', $current_year, $subheading);
     $description = str_replace('$YEAR$', $current_year, $description);
+    $db_admission_date = str_replace('$YEAR$', $current_year, $db_admission_date);
 
     // If audio_url not in shortcode, take from Admin Panel
     if (empty($audio_url) && !empty($uni_data['podcast_audio_url'])) {
