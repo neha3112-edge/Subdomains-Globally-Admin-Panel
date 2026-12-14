@@ -49,7 +49,7 @@ if (!function_exists('shortcode_atts')) {
  * Format fee amount with currency prefix
  */
 if (!function_exists('sode_format_spec_fee_display')) {
-    function sode_format_spec_fee_display($amount, $currency = 'INR')
+    function sode_format_spec_fee_display($amount, $currency = '₹')
     {
         $val = trim((string) $amount);
         if ($val === '') {
@@ -64,8 +64,16 @@ if (!function_exists('sode_format_spec_fee_display')) {
             return '';
         }
 
-        // Return formatted as "INR 32,875"
-        return trim($currency) . ' ' . $cleaned;
+        $currency_clean = trim((string) $currency);
+        if ($currency_clean === '' || preg_match('/^(INR|RS\.?)$/i', $currency_clean)) {
+            $currency_clean = '₹';
+        }
+
+        // Return formatted as "₹32,875" (no gap for ₹)
+        if ($currency_clean === '₹') {
+            return '₹' . $cleaned;
+        }
+        return $currency_clean . ' ' . $cleaned;
     }
 }
 
@@ -247,14 +255,17 @@ if (!function_exists('sode_course_specializations_render')) {
             'university' => '',
             'course'     => 'mba',
             'mode'       => 'Online',
-            'currency'   => 'INR',
+            'currency'   => '₹',
             'class'      => '',
         ], $atts, 'course_specializations');
 
         $uni = !empty($atts['uni']) ? $atts['uni'] : $atts['university'];
         $course = $atts['course'];
         $mode = $atts['mode'];
-        $currency = !empty($atts['currency']) ? trim($atts['currency']) : 'INR';
+        $currency = !empty($atts['currency']) ? trim($atts['currency']) : '₹';
+        if (preg_match('/^(INR|RS\.?)$/i', $currency)) {
+            $currency = '₹';
+        }
         $custom_class = trim($atts['class'] ?? '');
 
         // Fetch data
@@ -284,8 +295,8 @@ if (!function_exists('sode_course_specializations_render')) {
                 <table class="sode-specs-table">
                     <thead>
                         <tr>
-                            <th class="sode-specs-th-name">SPECIALIZATION</th>
-                            <th class="sode-specs-th-fee">FEES (FIRST SEMESTER)</th>
+                            <th class="sode-specs-th-name">SPECIALIZATIONS</th>
+                            <th class="sode-specs-th-fee">FEE PER SEMESTER</th>
                             <th class="sode-specs-th-duration">DURATION</th>
                         </tr>
                     </thead>
