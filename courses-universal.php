@@ -1947,7 +1947,7 @@ if (!function_exists('sode_courses_eligibility_text_render')) {
  * ====================================================================
  * Universal University Programs & Fee Table Component
  * Renders the 4-column dynamic program table:
- * PROGRAM | DURATION | FEE / 1ST SEMESTER | MORE INFORMATION
+ * PROGRAM | DURATION | FEE PER SEMESTER | MORE INFORMATION
  * ====================================================================
  */
 if (!function_exists('sode_university_programs_table_render')) {
@@ -1959,12 +1959,21 @@ if (!function_exists('sode_university_programs_table_render')) {
             'mode' => 'all',            // 'all', 'online', 'distance'
             'program_col' => 'PROGRAM',
             'duration_col' => 'DURATION',
-            'fee_col' => 'FEE / 1ST SEMESTER',
+            'fee_col' => 'FEE PER SEMESTER',
             'more_info_col' => 'MORE INFORMATION',
             'btn_text' => 'View Details',
-            'currency' => 'INR',
+            'currency' => '₹',
             'class' => '',
         ], $atts);
+
+        if (preg_match('/^FEE\s*\/\s*1ST\s+SEMESTER$/i', trim((string) $atts['fee_col']))) {
+            $atts['fee_col'] = 'FEE PER SEMESTER';
+        }
+
+        $currency = !empty($atts['currency']) ? trim((string) $atts['currency']) : '₹';
+        if ($currency === '' || preg_match('/^(INR|RS\.?)$/i', $currency)) {
+            $currency = '₹';
+        }
 
         $uni_slug = !empty($atts['university']) ? $atts['university'] : $atts['uni'];
         $all_courses = sode_get_university_courses_data($uni_slug);
@@ -2033,12 +2042,12 @@ if (!function_exists('sode_university_programs_table_render')) {
                                 $duration = str_ireplace('year', 'Years', $duration);
                             }
 
-                            // Fee / 1st Semester
+                            // Fee Per Semester
                             $raw_fee = !empty($item['per_sem_fee']) ? $item['per_sem_fee'] : (!empty($item['total_fee']) ? $item['total_fee'] : '');
                             $fee_disp = '-';
                             if ($raw_fee !== '') {
                                 $fee_num = preg_replace('/^(INR|RS\.?|₹|\$)\s*/i', '', trim($raw_fee));
-                                $fee_disp = trim($atts['currency']) . ' ' . $fee_num;
+                                $fee_disp = ($currency === '₹') ? ('₹' . $fee_num) : ($currency . ' ' . $fee_num);
                             }
 
                             // Course Link
