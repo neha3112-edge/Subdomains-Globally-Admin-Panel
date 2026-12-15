@@ -79,11 +79,12 @@ if (!function_exists('sode_format_admin_date_for_db')) {
     {
         $raw = trim($raw ?? '');
         if (empty($raw)) return '';
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) {
-            $ts = strtotime($raw);
-            if ($ts !== false && $ts > 0) {
-                return date('d M Y', $ts); // e.g. "15 Nov 2026"
-            }
+        if (strpbrk($raw, '${}[]') !== false) {
+            return $raw;
+        }
+        $ts = strtotime($raw);
+        if ($ts !== false && $ts > 0) {
+            return date('dS M Y', $ts); // e.g. "05th Apr 2027", "01st May 2027", "31st Dec 2026"
         }
         return $raw;
     }
@@ -94,11 +95,11 @@ if (!function_exists('sode_get_default_dates')) {
     {
         $current_year = function_exists('get_site_year') ? get_site_year() : date('Y');
         $defaults = [
-            'admission_last_date'  => '30 Sep ' . $current_year,
-            'exam_date'            => '15 Dec ' . $current_year,
-            'extended_exam_date'   => '15 Jan ' . ((int)$current_year + 1),
-            'admission_start_date' => '01 Jun ' . $current_year,
-            'assignment_date'      => '15 Nov ' . $current_year,
+            'admission_last_date'  => '30th Sep ' . $current_year,
+            'exam_date'            => '15th Dec ' . $current_year,
+            'extended_exam_date'   => '15th Jan ' . ((int)$current_year + 1),
+            'admission_start_date' => '01st Jun ' . $current_year,
+            'assignment_date'      => '15th Nov ' . $current_year,
         ];
 
         if (!$db && function_exists('get_db_connection')) {

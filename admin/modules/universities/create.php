@@ -516,7 +516,7 @@ require_once ADMIN_PATH . '/includes/header.php';
                     <div>
                         <span class="card-title">4. Important Dates & Deadlines</span>
                         <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">
-                            Select calendar dates for this university (auto-formatted as <strong>15 Nov 2026</strong>). If left blank, the global default date will be used.
+                            Select calendar dates for this university (auto-formatted as <strong>15th Nov 2026</strong>). If left blank, the global default date will be used.
                         </div>
                     </div>
                     <a href="<?php echo BASE_URL; ?>/modules/settings/default_dates.php" target="_blank" class="btn btn-sm btn-outline-secondary" style="font-size:12px; padding:4px 10px; display:inline-flex; align-items:center; gap:6px; text-decoration:none;">

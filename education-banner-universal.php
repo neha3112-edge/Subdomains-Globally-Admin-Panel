@@ -331,7 +331,7 @@ function edu_banner_shortcode($atts)
     $mobile_bg = sode_normalize_asset_url(!empty($uni_data['mobile_banner_bg']) ? $uni_data['mobile_banner_bg'] : 'uploads/2026/07/mobile_new_bg_main.png');
     $logo_url = sode_normalize_asset_url(!empty($uni_data['logo_url']) ? $uni_data['logo_url'] : 'uploads/2026/08/DSU-online-Logo-2.png');
     $campus_mobile_img = sode_normalize_asset_url(!empty($uni_data['campus_mobile_img']) ? $uni_data['campus_mobile_img'] : 'uploads/2026/08/DSU-Mobile-Image-2.png');
-    $def_dates = function_exists('sode_get_default_dates') ? sode_get_default_dates() : ['admission_last_date' => '30 Sep ' . (function_exists('get_site_year') ? get_site_year() : date('Y'))];
+    $def_dates = function_exists('sode_get_default_dates') ? sode_get_default_dates() : ['admission_last_date' => '30th Sep ' . (function_exists('get_site_year') ? get_site_year() : date('Y'))];
     $raw_admission_date = !empty($uni_data['admission_last_date']) ? $uni_data['admission_last_date'] : (!empty($uni_data['global_keys']['$DEFAULT_ADMISSION_LAST_DATE$']) ? $uni_data['global_keys']['$DEFAULT_ADMISSION_LAST_DATE$'] : ($def_dates['admission_last_date'] ?? ''));
     $db_admission_date = function_exists('sode_format_admin_date_for_db') ? sode_format_admin_date_for_db($raw_admission_date) : $raw_admission_date;
 
@@ -1431,8 +1431,11 @@ function edu_banner_shortcode($atts)
             admissionEls.forEach(el => {
                 if (!el.textContent.trim()) {
                     const d = new Date();
-                    const date = d.getDate() <= 15 ? 15 : new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-                    el.textContent = date + " " + d.toLocaleString("en-US", { month: "long" }) + " " + d.getFullYear();
+                    const dayNum = d.getDate() <= 15 ? 15 : new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+                    const dayStr = String(dayNum).padStart(2, "0");
+                    const mod100 = dayNum % 100;
+                    const suffix = (mod100 >= 11 && mod100 <= 13) ? "th" : (["th", "st", "nd", "rd"][dayNum % 10] || "th");
+                    el.textContent = dayStr + suffix + " " + d.toLocaleString("en-US", { month: "short" }) + " " + d.getFullYear();
                 }
             });
         })();

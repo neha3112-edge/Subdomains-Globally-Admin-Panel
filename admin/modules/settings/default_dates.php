@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $raw_start_date= trim($_POST['default_admission_start_date'] ?? '');
     $raw_asg_date  = trim($_POST['default_assignment_date'] ?? '');
 
-    // Format all dates as "15 Nov 2026"
+    // Format all dates as "15th Nov 2026"
     $formatted_last_date = sode_format_admin_date_for_db($raw_last_date);
     $formatted_exam_date = sode_format_admin_date_for_db($raw_exam_date);
     $formatted_ext_exam  = sode_format_admin_date_for_db($raw_ext_exam);
@@ -160,7 +160,7 @@ require_once ADMIN_PATH . '/includes/header.php';
     <div>
         <h2 style="font-size:20px; font-weight:700; margin:0 0 4px 0; color:var(--text-main, #fff);">Global Default Dates & Deadlines</h2>
         <p style="font-size:13.5px; color:var(--text-dim, #94a3b8); margin:0;">
-            Configure system-wide fallback dates formatted as <strong>15 Nov 2026</strong>. Whenever an individual university does not have specific dates filled in, these default dates are automatically displayed on the frontend banner, dates table, and dynamic shortcodes.
+            Configure system-wide fallback dates formatted as <strong>15th Nov 2026</strong>. Whenever an individual university does not have specific dates filled in, these default dates are automatically displayed on the frontend banner, dates table, and dynamic shortcodes.
         </p>
     </div>
     <div style="display:flex; gap:10px;">
@@ -290,7 +290,7 @@ require_once ADMIN_PATH . '/includes/header.php';
                     </p>
                     <p style="margin-bottom:0;">
                         <strong style="color:var(--text-main, #fff);">3. Unified Date Format:</strong><br>
-                        All calendar selections are automatically converted and displayed in the standard format: <span style="background:rgba(59,130,246,0.15); color:#60a5fa; padding:2px 6px; border-radius:4px; font-family:monospace; font-weight:600;">15 Nov 2026</span>.
+                        All calendar selections are automatically converted and displayed in the standard format: <span style="background:rgba(59,130,246,0.15); color:#60a5fa; padding:2px 6px; border-radius:4px; font-family:monospace; font-weight:600;">15th Nov 2026</span>.
                     </p>
                 </div>
             </div>
