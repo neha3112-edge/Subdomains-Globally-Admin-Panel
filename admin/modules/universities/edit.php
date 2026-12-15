@@ -816,70 +816,38 @@ require_once ADMIN_PATH . '/includes/header.php';
                     </a>
                 </div>
                 <div class="card-body">
-                    <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:16px;">
-                        <div class="form-group">
-                            <label class="form-label">Admission Last Date</label>
-                            <input type="date" name="admission_last_date" class="form-control"
-                                value="<?php echo htmlspecialchars(sode_format_date_for_input($uni['admission_last_date'] ?? '')); ?>">
-                            <small style="font-size:11.5px; color:var(--text-muted); display:block; margin-top:4px;">
-                                <?php if (!empty($uni['admission_last_date'])): ?>
-                                    Saved: <strong style="color:var(--primary-color, #38bdf8);"><?php echo htmlspecialchars(sode_format_admin_date_for_db($uni['admission_last_date'])); ?></strong>
-                                <?php else: ?>
-                                    Default if blank: <strong style="color:var(--text-dim, #94a3b8);"><?php echo htmlspecialchars($default_dates['admission_last_date'] ?? ''); ?></strong>
-                                <?php endif; ?>
-                            </small>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label">Exam Date</label>
-                            <input type="date" name="exam_date" class="form-control"
-                                value="<?php echo htmlspecialchars(sode_format_date_for_input($uni['exam_date'] ?? '')); ?>">
-                            <small style="font-size:11.5px; color:var(--text-muted); display:block; margin-top:4px;">
-                                <?php if (!empty($uni['exam_date'])): ?>
-                                    Saved: <strong style="color:var(--primary-color, #38bdf8);"><?php echo htmlspecialchars(sode_format_admin_date_for_db($uni['exam_date'])); ?></strong>
-                                <?php else: ?>
-                                    Default if blank: <strong style="color:var(--text-dim, #94a3b8);"><?php echo htmlspecialchars($default_dates['exam_date'] ?? ''); ?></strong>
-                                <?php endif; ?>
-                            </small>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label">Extended Exam Date</label>
-                            <input type="date" name="extended_exam_date" class="form-control"
-                                value="<?php echo htmlspecialchars(sode_format_date_for_input($uni['extended_exam_date'] ?? '')); ?>">
-                            <small style="font-size:11.5px; color:var(--text-muted); display:block; margin-top:4px;">
-                                <?php if (!empty($uni['extended_exam_date'])): ?>
-                                    Saved: <strong style="color:var(--primary-color, #38bdf8);"><?php echo htmlspecialchars(sode_format_admin_date_for_db($uni['extended_exam_date'])); ?></strong>
-                                <?php else: ?>
-                                    Default if blank: <strong style="color:var(--text-dim, #94a3b8);"><?php echo htmlspecialchars($default_dates['extended_exam_date'] ?? ''); ?></strong>
-                                <?php endif; ?>
-                            </small>
-                        </div>
-                    </div>
-
-                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-top:16px;">
-                        <div class="form-group">
-                            <label class="form-label">Admission Start Date</label>
-                            <input type="date" name="admission_start_date" class="form-control"
-                                value="<?php echo htmlspecialchars(sode_format_date_for_input($uni['admission_start_date'] ?? '')); ?>">
-                            <small style="font-size:11.5px; color:var(--text-muted); display:block; margin-top:4px;">
-                                <?php if (!empty($uni['admission_start_date'])): ?>
-                                    Saved: <strong style="color:var(--primary-color, #38bdf8);"><?php echo htmlspecialchars(sode_format_admin_date_for_db($uni['admission_start_date'])); ?></strong>
-                                <?php else: ?>
-                                    Default if blank: <strong style="color:var(--text-dim, #94a3b8);"><?php echo htmlspecialchars($default_dates['admission_start_date'] ?? ''); ?></strong>
-                                <?php endif; ?>
-                            </small>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label">Assignment Submission Date</label>
-                            <input type="date" name="assignment_date" class="form-control"
-                                value="<?php echo htmlspecialchars(sode_format_date_for_input($uni['assignment_date'] ?? '')); ?>">
-                            <small style="font-size:11.5px; color:var(--text-muted); display:block; margin-top:4px;">
-                                <?php if (!empty($uni['assignment_date'])): ?>
-                                    Saved: <strong style="color:var(--primary-color, #38bdf8);"><?php echo htmlspecialchars(sode_format_admin_date_for_db($uni['assignment_date'])); ?></strong>
-                                <?php else: ?>
-                                    Default if blank: <strong style="color:var(--text-dim, #94a3b8);"><?php echo htmlspecialchars($default_dates['assignment_date'] ?? ''); ?></strong>
-                                <?php endif; ?>
-                            </small>
-                        </div>
+                    <?php
+                    $uni_date_fields = [
+                        ['name' => 'admission_last_date', 'label' => 'Admission Last Date'],
+                        ['name' => 'exam_date', 'label' => 'Exam Date'],
+                        ['name' => 'extended_exam_date', 'label' => 'Extended Exam Date'],
+                        ['name' => 'admission_start_date', 'label' => 'Admission Start Date'],
+                        ['name' => 'assignment_date', 'label' => 'Assignment Submission Date'],
+                    ];
+                    ?>
+                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:16px;">
+                        <?php foreach ($uni_date_fields as $df):
+                            $fname = $df['name'];
+                            $fval = $uni[$fname] ?? '';
+                            ?>
+                            <div class="form-group">
+                                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                                    <label class="form-label" style="margin:0;"><?php echo htmlspecialchars($df['label']); ?></label>
+                                    <?php if (!empty($fval)): ?>
+                                        <button type="button" onclick="var g=this.closest('.form-group');var i=g.querySelector('input[type=date]');if(i){i.value='';}var s=g.querySelector('.sode-date-hint');if(s){s.innerHTML='Cleared — will use Global Default on Save';}" style="background:none; border:none; color:#f87171; font-size:11px; cursor:pointer; padding:0;">Use Global Default</button>
+                                    <?php endif; ?>
+                                </div>
+                                <input type="date" name="<?php echo $fname; ?>" class="form-control"
+                                    value="<?php echo htmlspecialchars(sode_format_date_for_input($fval)); ?>">
+                                <small class="sode-date-hint" style="font-size:11.5px; color:var(--text-muted); display:block; margin-top:4px;">
+                                    <?php if (!empty($fval)): ?>
+                                        Saved: <strong style="color:var(--primary-color, #38bdf8);"><?php echo htmlspecialchars(sode_format_admin_date_for_db($fval)); ?></strong>
+                                    <?php else: ?>
+                                        Default if blank: <strong style="color:var(--text-dim, #94a3b8);"><?php echo htmlspecialchars($default_dates[$fname] ?? ''); ?></strong>
+                                    <?php endif; ?>
+                                </small>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
                 </div>
             </div>

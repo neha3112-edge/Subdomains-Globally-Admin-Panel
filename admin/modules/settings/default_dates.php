@@ -79,6 +79,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt_key->execute(['$DEFAULT_ADMISSION_START_DATE$', $formatted_start_date, 'Default Admission Start Date']);
         $stmt_key->execute(['$DEFAULT_ASSIGNMENT_DATE$', $formatted_asg_date, 'Default Assignment Submission Date']);
 
+        if (!empty($_POST['apply_to_all_universities'])) {
+            $db->exec("UPDATE universities SET admission_last_date = NULL, admission_start_date = NULL, exam_date = NULL, extended_exam_date = NULL, assignment_date = NULL");
+        }
+
         // Log Activity
         if (function_exists('log_activity')) {
             log_activity('UPDATE', 'settings', "Updated Global Default Dates & Deadlines", [
@@ -253,7 +257,11 @@ require_once ADMIN_PATH . '/includes/header.php';
                     </div>
 
                     <?php if ($can_edit): ?>
-                        <div style="margin-top:24px; padding-top:16px; border-top:1px solid var(--border-color, #334155); display:flex; justify-content:flex-end;">
+                        <div style="margin-top:24px; padding-top:16px; border-top:1px solid var(--border-color, #334155); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                            <label style="display:inline-flex; align-items:center; gap:8px; font-size:12.5px; color:var(--text-dim, #cbd5e1); cursor:pointer;">
+                                <input type="checkbox" name="apply_to_all_universities" value="1">
+                                <span>Also clear per-university date overrides (apply globally to all universities)</span>
+                            </label>
                             <button type="submit" class="btn btn-primary" style="padding:11px 26px; font-weight:600; font-size:14px; background:linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); border:none; border-radius:8px; color:#fff; cursor:pointer; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);">
                                 Save Global Default Dates
                             </button>
