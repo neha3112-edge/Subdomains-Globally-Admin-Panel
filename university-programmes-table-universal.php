@@ -198,7 +198,7 @@ if (!function_exists('get_university_programmes_table_data')) {
 
                     if ($current_uni) {
                         $c_stmt = $db->prepare("
-                            SELECT c.id AS course_id, c.short_name, c.full_name, c.level, ucm.mode
+                            SELECT c.id AS course_id, c.short_name, c.full_name, c.level, ucm.mode, ucm.course_link
                             FROM university_course_mappings ucm
                             JOIN courses c ON ucm.course_id = c.id
                             WHERE ucm.university_id = ?
@@ -289,6 +289,17 @@ if (!function_exists('get_university_programmes_table_data')) {
                                 $level_name = !empty($c['level']) ? ucwords(strtolower($c['level'])) : 'Undergraduate';
                             }
 
+                            $raw_link = trim((string) ($c['course_link'] ?? ''));
+                            $course_link = '';
+                            if (
+                                $raw_link !== '' &&
+                                $raw_link !== '#' &&
+                                $raw_link !== '#custom_lead_form' &&
+                                stripos($raw_link, 'javascript:') !== 0
+                            ) {
+                                $course_link = $raw_link;
+                            }
+
                             $programmes[] = [
                                 'course_id' => (int) $c['course_id'],
                                 'short_name' => $raw_short,
@@ -296,6 +307,7 @@ if (!function_exists('get_university_programmes_table_data')) {
                                 'level' => $level_name,
                                 'approved' => 'Yes',
                                 'mode' => $course_mode,
+                                'link' => $course_link,
                             ];
                         }
 
@@ -466,6 +478,18 @@ if (!function_exists('sode_render_university_programmes_table')) {
                     color: #0f172a;
                 }
 
+                .sode-uni-programmes-table tbody td.col-programme a.sode-uni-prog-link {
+                    color: #2563eb !important;
+                    font-weight: 700;
+                    text-decoration: none;
+                    transition: color 0.15s ease;
+                }
+
+                .sode-uni-programmes-table tbody td.col-programme a.sode-uni-prog-link:hover {
+                    color: #1d4ed8 !important;
+                    text-decoration: underline !important;
+                }
+
                 .sode-uni-programmes-table tbody td.col-level {
                     font-weight: 400;
                     color: #1e293b;
@@ -508,9 +532,22 @@ if (!function_exists('sode_render_university_programmes_table')) {
                         <?php foreach ($programmes as $item):
                             $mode_val = $override_mode ? $override_mode : $item['mode'];
                             $ugc_val = $override_ugc ? $override_ugc : $item['approved'];
+                            $raw_item_link = trim((string) ($item['link'] ?? ($item['course_link'] ?? '')));
+                            $has_link = (
+                                $raw_item_link !== '' &&
+                                $raw_item_link !== '#' &&
+                                $raw_item_link !== '#custom_lead_form' &&
+                                stripos($raw_item_link, 'javascript:') !== 0
+                            );
                             ?>
                             <tr>
-                                <td class="col-programme"><?php echo esc_html($item['programme']); ?></td>
+                                <td class="col-programme">
+                                    <?php if ($has_link): ?>
+                                        <a href="<?php echo esc_url($raw_item_link); ?>" class="sode-uni-prog-link"><?php echo esc_html($item['programme']); ?></a>
+                                    <?php else: ?>
+                                        <?php echo esc_html($item['programme']); ?>
+                                    <?php endif; ?>
+                                </td>
                                 <td class="col-level"><?php echo esc_html($item['level']); ?></td>
                                 <td class="col-approved"><?php echo esc_html($ugc_val); ?></td>
                                 <td class="col-mode"><?php echo esc_html($mode_val); ?></td>

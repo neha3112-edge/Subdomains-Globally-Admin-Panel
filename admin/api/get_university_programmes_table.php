@@ -22,7 +22,7 @@ require_once $root_dir . '/university-programmes-table-universal.php';
 
 try {
     $uni_input = trim($_GET['uni'] ?? ($_POST['uni'] ?? ($_GET['university'] ?? ($_POST['university'] ?? ''))));
-    $cache_key = 'api:university_programmes:' . md5($uni_input);
+    $cache_key = 'api:university_programmes:v2:' . md5($uni_input);
 
     $cached_response = Sode_Redis::get($cache_key);
     if ($cached_response !== null) {
