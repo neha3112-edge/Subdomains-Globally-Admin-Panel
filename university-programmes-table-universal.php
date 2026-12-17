@@ -522,7 +522,7 @@ if (!function_exists('sode_render_university_programmes_table')) {
                 <table class="sode-uni-programmes-table">
                     <thead>
                         <tr>
-                            <th scope="col" style="width: 32%;">PROGRAMME</th>
+                            <th scope="col" style="width: 32%;">PROGRAMS</th>
                             <th scope="col" style="width: 26%;">LEVEL</th>
                             <th scope="col" style="width: 24%;">UGC-DEB APPROVED</th>
                             <th scope="col" style="width: 18%;">MODE</th>
