@@ -1583,7 +1583,7 @@ if (!function_exists('sode_courses_eligibility_table_render')) {
             'uni' => '',
             'mode' => 'all',      // 'all', 'online', 'distance'
             'format' => 'short',    // 'short' (e.g. BBA), 'full', 'both'
-            'course_col' => 'COURSE',
+            'course_col' => 'COURSES',
             'eligibility_col' => 'ELIGIBILITY',
             'limit' => 10,
             'class' => '',
