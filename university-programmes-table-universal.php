@@ -479,14 +479,14 @@ if (!function_exists('sode_render_university_programmes_table')) {
                 }
 
                 .sode-uni-programmes-table tbody td.col-programme a.sode-uni-prog-link {
-                    color: #2563eb !important;
+                    color: #13aff0 !important;
                     font-weight: 700;
                     text-decoration: none;
                     transition: color 0.15s ease;
                 }
 
                 .sode-uni-programmes-table tbody td.col-programme a.sode-uni-prog-link:hover {
-                    color: #1d4ed8 !important;
+                    color: #0e8ec4 !important;
                     text-decoration: underline !important;
                 }
 
