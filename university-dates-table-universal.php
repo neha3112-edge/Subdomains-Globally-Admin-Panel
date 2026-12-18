@@ -423,7 +423,7 @@ if (!function_exists('sode_university_dates_table_render')) {
             <table class="sode-uni-dates-table">
                 <thead>
                     <tr>
-                        <th style="width: 60%;">EVENT</th>
+                        <th style="width: 60%;">EVENTS</th>
                         <th style="width: 40%;">DATE</th>
                     </tr>
                 </thead>
