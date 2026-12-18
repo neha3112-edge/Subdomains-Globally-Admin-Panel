@@ -22,6 +22,10 @@ try {
             ADD COLUMN alt_description TEXT NULL AFTER sample_degree_img,
             ADD COLUMN show_in_alternate TINYINT(1) DEFAULT 0 AFTER alt_description");
     }
+    $alt_url_chk = $db->query("SHOW COLUMNS FROM universities LIKE 'alt_learn_more_url'")->fetch();
+    if (!$alt_url_chk) {
+        $db->exec("ALTER TABLE universities ADD COLUMN alt_learn_more_url VARCHAR(500) NULL AFTER alt_description");
+    }
 } catch (Exception $e) {}
 
 $id = (int) ($_GET['id'] ?? 0);
@@ -166,6 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
     $alt_mobile_img = get_relative_asset_path(trim($_POST['alt_mobile_img'] ?? ''));
     $sample_degree_img = get_relative_asset_path(trim($_POST['sample_degree_img'] ?? ''));
     $alt_description = trim($_POST['alt_description'] ?? '');
+    $alt_learn_more_url = trim($_POST['alt_learn_more_url'] ?? '');
     $show_in_alternate = isset($_POST['show_in_alternate']) ? 1 : 0;
     $brochure_pdf_url = get_relative_asset_path(trim($_POST['brochure_pdf_url'] ?? ''));
     $podcast_audio_url = get_relative_asset_path(trim($_POST['podcast_audio_url'] ?? ''));
@@ -189,7 +194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
                 UPDATE universities SET
                     full_name = ?, short_name = ?, slug = ?, mode = ?, location = ?, official_url = ?, advantage_text = ?,
                     logo_url = ?, desktop_banner_bg = ?, mobile_banner_bg = ?, campus_mobile_img = ?,
-                    alt_desktop_img = ?, alt_mobile_img = ?, sample_degree_img = ?, alt_description = ?, show_in_alternate = ?,
+                    alt_desktop_img = ?, alt_mobile_img = ?, sample_degree_img = ?, alt_description = ?, alt_learn_more_url = ?, show_in_alternate = ?,
                     brochure_pdf_url = ?, podcast_audio_url = ?, youtube_video_url = ?, whatsapp_btn_intent = ?, gallabox_message_text = ?,
                     exam_date = ?, extended_exam_date = ?, admission_last_date = ?, admission_start_date = ?, assignment_date = ?,
                     rating = ?, is_active = ?
@@ -211,6 +216,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
                 $alt_mobile_img,
                 $sample_degree_img,
                 $alt_description,
+                $alt_learn_more_url,
                 $show_in_alternate,
                 $brochure_pdf_url,
                 $podcast_audio_url,
@@ -788,6 +794,17 @@ require_once ADMIN_PATH . '/includes/header.php';
                                 This image opens in a modal popup when user clicks "View Sample Degree" in the Alternatives list.
                             </small>
                         </div>
+                    </div>
+
+                    <!-- Main Domain University URL (Learn More) -->
+                    <div class="form-group" style="margin-top:16px;">
+                        <label class="form-label">Main Domain University Page URL (Learn More Button)</label>
+                        <input type="url" name="alt_learn_more_url" class="form-control"
+                            value="<?php echo htmlspecialchars($uni['alt_learn_more_url'] ?? ''); ?>"
+                            placeholder="https://distanceeducationschool.com/...">
+                        <small style="color:var(--text-muted); font-size:12px; margin-top:4px; display:block;">
+                            Opens in a new tab when user clicks the blue "Learn More" button before "Get Help" in Alternate Universities cards.
+                        </small>
                     </div>
 
                     <!-- Alternate List Description -->

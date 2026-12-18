@@ -11,6 +11,14 @@ $active_page_key = 'mappings';
 $db = get_db_connection();
 sode_ensure_mapping_mode_unique_index($db);
 
+// Auto-check and add main_domain_course_link column if missing
+try {
+    $mc_chk = $db->query("SHOW COLUMNS FROM university_course_mappings LIKE 'main_domain_course_link'")->fetch();
+    if (!$mc_chk) {
+        $db->exec("ALTER TABLE university_course_mappings ADD COLUMN main_domain_course_link TEXT NULL AFTER course_link");
+    }
+} catch (Exception $e) {}
+
 $id = (int)($_GET['id'] ?? 0);
 if (!$id) {
     redirect(BASE_URL . '/modules/mappings/index.php');
@@ -93,6 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $course_description = trim($_POST['course_description'] ?? '');
     $course_link = trim($_POST['course_link'] ?? '');
+    $main_domain_course_link = trim($_POST['main_domain_course_link'] ?? '');
     $eligibility_text = trim($_POST['eligibility_text'] ?? '');
     $one_time_processing_fee = trim($_POST['one_time_processing_fee'] ?? '');
     $tuition_fee = trim($_POST['tuition_fee'] ?? '');
@@ -121,13 +130,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $stmt = $db->prepare("
                 UPDATE university_course_mappings SET
-                    university_id = ?, course_id = ?, mode = ?, course_description = ?, course_link = ?, eligibility_text = ?,
+                    university_id = ?, course_id = ?, mode = ?, course_description = ?, course_link = ?, main_domain_course_link = ?, eligibility_text = ?,
                     one_time_processing_fee = ?, tuition_fee = ?, examination_fee = ?, per_semester_fee = ?, total_program_fee = ?,
                     syllabus_json = ?
                 WHERE id = ?
             ");
             $stmt->execute([
-                $university_id, $course_id, $mode, $course_description, $course_link, $eligibility_text,
+                $university_id, $course_id, $mode, $course_description, $course_link, $main_domain_course_link, $eligibility_text,
                 $one_time_processing_fee, $tuition_fee, $examination_fee, $per_semester_fee, $total_program_fee,
                 $syllabus_json,
                 $id
@@ -260,14 +269,20 @@ require_once ADMIN_PATH . '/includes/header.php';
 
                     <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px;">
                         <div class="form-group">
-                            <label class="form-label">Course Official Page Link</label>
-                            <input type="url" name="course_link" class="form-control" value="<?php echo htmlspecialchars($mapping['course_link'] ?? ''); ?>">
+                            <label class="form-label">Course Official Page Link (Subdomain)</label>
+                            <input type="url" name="course_link" class="form-control" value="<?php echo htmlspecialchars($mapping['course_link'] ?? ''); ?>" placeholder="https://...">
                         </div>
                         <div class="form-group">
-                            <label class="form-label">Eligibility Criteria</label>
-                            <input type="text" name="eligibility_text" class="form-control" value="<?php echo htmlspecialchars($mapping['eligibility_text'] ?? ''); ?>">
-                            <small style="color:var(--text-dim); font-size:11.5px; margin-top:4px; display:block;">Leave blank to use global default eligibility.</small>
+                            <label class="form-label">Main Domain Course Page Link (Course Details)</label>
+                            <input type="url" name="main_domain_course_link" class="form-control" value="<?php echo htmlspecialchars($mapping['main_domain_course_link'] ?? ''); ?>" placeholder="https://distanceeducationschool.com/...">
+                            <small style="color:var(--text-dim); font-size:11.5px; margin-top:4px; display:block;">Opens in new tab from "COURSE DETAILS" Learn More button in Alternate Universities.</small>
                         </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Eligibility Criteria</label>
+                        <input type="text" name="eligibility_text" class="form-control" value="<?php echo htmlspecialchars($mapping['eligibility_text'] ?? ''); ?>">
+                        <small style="color:var(--text-dim); font-size:11.5px; margin-top:4px; display:block;">Leave blank to use global default eligibility.</small>
                     </div>
 
                     <div class="form-group">

@@ -36,7 +36,7 @@ if (empty($uni_slug)) {
 }
 $uni_slug = strtolower(trim($uni_slug));
 
-$cache_key = 'api:alternate_universities:v3:' . (!empty($uni_slug) ? $uni_slug : 'all');
+$cache_key = 'api:alternate_universities:v4:' . (!empty($uni_slug) ? $uni_slug : 'all');
 if (class_exists('Sode_Redis') && Sode_Redis::isAvailable()) {
     $cached_response = Sode_Redis::get($cache_key);
     if ($cached_response !== null) {
@@ -103,6 +103,7 @@ if (!function_exists('sode_api_format_alt_uni_row')) {
                 $clean_mode = $c_mode;
             }
             $crs['mode'] = $clean_mode;
+            $crs['main_domain_course_link'] = trim((string) ($crs['main_domain_course_link'] ?? ''));
             $c_name = trim($crs['short_name'] ?? '');
             if (!empty($clean_mode) && stripos($c_name, $clean_mode) !== 0) {
                 $crs['display_name'] = $clean_mode . ' ' . $c_name;
@@ -134,6 +135,7 @@ if (!function_exists('sode_api_format_alt_uni_row')) {
             'logo_url' => !empty($u['logo_url']) ? get_asset_url($u['logo_url']) : '',
             'campus_img' => !empty($u['campus_mobile_img']) ? get_asset_url($u['campus_mobile_img']) : '',
             'alt_description' => $desc,
+            'alt_learn_more_url' => trim((string) ($u['alt_learn_more_url'] ?? '')),
             'approvals' => $acc_titles,
             'approvals_string' => implode(' | ', $acc_titles),
             'courses' => $courses,
@@ -156,6 +158,25 @@ try {
             ADD COLUMN show_in_alternate TINYINT(1) DEFAULT 0 AFTER alt_description");
     }
 
+    $has_uni_learn_url = (bool) $db->query("SHOW COLUMNS FROM universities LIKE 'alt_learn_more_url'")->fetch();
+    if (!$has_uni_learn_url) {
+        try {
+            $db->exec("ALTER TABLE universities ADD COLUMN alt_learn_more_url VARCHAR(500) NULL AFTER alt_description");
+            $has_uni_learn_url = true;
+        } catch (Exception $e) {}
+    }
+
+    $has_map_main_link = (bool) $db->query("SHOW COLUMNS FROM university_course_mappings LIKE 'main_domain_course_link'")->fetch();
+    if (!$has_map_main_link) {
+        try {
+            $db->exec("ALTER TABLE university_course_mappings ADD COLUMN main_domain_course_link TEXT NULL AFTER course_link");
+            $has_map_main_link = true;
+        } catch (Exception $e) {}
+    }
+
+    $uni_learn_col = $has_uni_learn_url ? ', alt_learn_more_url' : '';
+    $map_main_col = $has_map_main_link ? ', ucm.main_domain_course_link' : '';
+
     $acc_stmt = $db->prepare("
         SELECT a.id, a.title, a.image_url
         FROM accreditations a
@@ -166,7 +187,7 @@ try {
 
     $course_stmt = $db->prepare("
         SELECT c.id AS course_id, c.short_name, c.full_name, c.level, c.default_eligibility,
-               ucm.mode, ucm.eligibility_text, ucm.per_semester_fee
+               ucm.mode, ucm.eligibility_text, ucm.per_semester_fee{$map_main_col}
         FROM university_course_mappings ucm
         JOIN courses c ON ucm.course_id = c.id
         WHERE ucm.university_id = ?
@@ -181,7 +202,7 @@ try {
         $curr_stmt = $db->prepare("
             SELECT id, full_name, short_name, slug, mode, location, advantage_text,
                    logo_url, campus_mobile_img, alt_desktop_img, alt_mobile_img, sample_degree_img,
-                   alt_description, rating, is_active
+                   alt_description{$uni_learn_col}, rating, is_active
             FROM universities
             WHERE (LOWER(slug) = ? OR LOWER(short_name) = ? OR id = ?) AND is_active = 1
             LIMIT 1
@@ -198,7 +219,7 @@ try {
     $stmt = $db->query("
         SELECT id, full_name, short_name, slug, mode, location, advantage_text,
                logo_url, campus_mobile_img, alt_desktop_img, alt_mobile_img, sample_degree_img,
-               alt_description, rating, is_active
+               alt_description{$uni_learn_col}, rating, is_active
         FROM universities
         WHERE show_in_alternate = 1 AND is_active = 1
         ORDER BY id ASC

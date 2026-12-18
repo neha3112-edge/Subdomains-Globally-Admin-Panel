@@ -184,7 +184,7 @@ if (!function_exists('sode_alt_format_fee')) {
             if (count($parts) === 2) {
                 $p1 = trim(preg_replace('/^(₹|rs\.?|inr)\s*/i', '', $parts[0]));
                 $p2 = trim(preg_replace('/^(₹|rs\.?|inr)\s*/i', '', $parts[1]));
-                return '₹ ' . $p1 . ' – ₹ ' . $p2;
+                return '₹' . $p1 . ' – ₹' . $p2;
             }
         }
 
@@ -192,7 +192,7 @@ if (!function_exists('sode_alt_format_fee')) {
         $has_slash = (substr($cleaned, -1) === '/');
         $num_part = rtrim($cleaned, '/');
 
-        return '₹ ' . trim($num_part) . ($has_slash ? '/' : '');
+        return '₹' . trim($num_part) . ($has_slash ? '/' : '');
     }
 }
 
@@ -257,6 +257,7 @@ if (!function_exists('sode_format_single_alt_uni_row')) {
                 $clean_mode = $c_mode;
             }
             $crs['mode'] = $clean_mode;
+            $crs['main_domain_course_link'] = trim((string) ($crs['main_domain_course_link'] ?? ''));
             $c_name = trim($crs['short_name'] ?? '');
             if (!empty($clean_mode) && stripos($c_name, $clean_mode) !== 0) {
                 $crs['display_name'] = $clean_mode . ' ' . $c_name;
@@ -292,6 +293,7 @@ if (!function_exists('sode_format_single_alt_uni_row')) {
             'logo_url' => $logo_img,
             'campus_img' => $campus_img,
             'alt_description' => $desc,
+            'alt_learn_more_url' => trim((string) ($u['alt_learn_more_url'] ?? '')),
             'approvals' => $acc_titles,
             'approvals_string' => implode(' | ', $acc_titles),
             'courses' => $courses,
@@ -363,6 +365,25 @@ if (!function_exists('sode_get_alternate_universities_list')) {
             try {
                 $db = get_db_connection();
                 if ($db) {
+                    $has_uni_learn_url = (bool) $db->query("SHOW COLUMNS FROM universities LIKE 'alt_learn_more_url'")->fetch();
+                    if (!$has_uni_learn_url) {
+                        try {
+                            $db->exec("ALTER TABLE universities ADD COLUMN alt_learn_more_url VARCHAR(500) NULL AFTER alt_description");
+                            $has_uni_learn_url = true;
+                        } catch (Exception $e) {}
+                    }
+
+                    $has_map_main_link = (bool) $db->query("SHOW COLUMNS FROM university_course_mappings LIKE 'main_domain_course_link'")->fetch();
+                    if (!$has_map_main_link) {
+                        try {
+                            $db->exec("ALTER TABLE university_course_mappings ADD COLUMN main_domain_course_link TEXT NULL AFTER course_link");
+                            $has_map_main_link = true;
+                        } catch (Exception $e) {}
+                    }
+
+                    $uni_learn_col = $has_uni_learn_url ? ', alt_learn_more_url' : '';
+                    $map_main_col = $has_map_main_link ? ', ucm.main_domain_course_link' : '';
+
                     $acc_stmt = $db->prepare("
                         SELECT a.id, a.title, a.image_url
                         FROM accreditations a
@@ -373,7 +394,7 @@ if (!function_exists('sode_get_alternate_universities_list')) {
 
                     $course_stmt = $db->prepare("
                         SELECT c.id AS course_id, c.short_name, c.full_name, c.level, c.default_eligibility,
-                               ucm.mode, ucm.eligibility_text, ucm.per_semester_fee
+                               ucm.mode, ucm.eligibility_text, ucm.per_semester_fee{$map_main_col}
                         FROM university_course_mappings ucm
                         JOIN courses c ON ucm.course_id = c.id
                         WHERE ucm.university_id = ?
@@ -388,7 +409,7 @@ if (!function_exists('sode_get_alternate_universities_list')) {
                         $curr_stmt = $db->prepare("
                             SELECT id, full_name, short_name, slug, mode, location, advantage_text,
                                    logo_url, campus_mobile_img, alt_desktop_img, alt_mobile_img, sample_degree_img,
-                                   alt_description, rating, is_active
+                                   alt_description{$uni_learn_col}, rating, is_active
                             FROM universities
                             WHERE (LOWER(slug) = ? OR LOWER(short_name) = ? OR id = ?) AND is_active = 1
                             LIMIT 1
@@ -405,7 +426,7 @@ if (!function_exists('sode_get_alternate_universities_list')) {
                     $stmt = $db->query("
                         SELECT id, full_name, short_name, slug, mode, location, advantage_text,
                                logo_url, campus_mobile_img, alt_desktop_img, alt_mobile_img, sample_degree_img,
-                               alt_description, rating, is_active
+                               alt_description{$uni_learn_col}, rating, is_active
                         FROM universities
                         WHERE show_in_alternate = 1 AND is_active = 1
                         ORDER BY id ASC
@@ -625,7 +646,7 @@ if (!function_exists('sode_alternate_universities_render')) {
         ob_start();
         ?>
         <!-- SODE ALTERNATIVE UNIVERSITIES STYLES -->
-        <style>
+        <style data-nowprocket="1" data-no-optimize="1">
             .sode-alt-container {
                 width: 100%;
                 max-width: 1180px;
@@ -858,8 +879,32 @@ if (!function_exists('sode_alternate_universities_render')) {
             .sode-alt-btn-group {
                 display: flex;
                 align-items: center;
+                flex-wrap: wrap;
                 gap: 14px;
                 margin-top: 6px;
+            }
+
+            .sode-alt-btn-learn {
+                background: #00a8e8;
+                color: #ffffff !important;
+                font-size: 14px;
+                font-weight: 700;
+                padding: 10px 24px;
+                border-radius: 6px;
+                border: none;
+                cursor: pointer;
+                text-decoration: none !important;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                transition: background 0.2s ease, transform 0.1s ease;
+                box-shadow: 0 2px 6px rgba(0, 168, 232, 0.25);
+            }
+
+            .sode-alt-btn-learn:hover {
+                background: #0284c7;
+                color: #ffffff !important;
+                text-decoration: none !important;
             }
 
             .sode-alt-btn-help {
@@ -965,15 +1010,19 @@ if (!function_exists('sode_alternate_universities_render')) {
             }
 
             .sode-alt-table th:nth-child(1) {
-                width: 22%;
+                width: 18%;
             }
 
             .sode-alt-table th:nth-child(2) {
-                width: 56%;
+                width: 46%;
             }
 
             .sode-alt-table th:nth-child(3) {
-                width: 22%;
+                width: 18%;
+            }
+
+            .sode-alt-table th:nth-child(4) {
+                width: 18%;
             }
 
             .sode-alt-table tbody td {
@@ -997,6 +1046,37 @@ if (!function_exists('sode_alternate_universities_render')) {
                 font-weight: 600;
                 color: #111827;
                 white-space: nowrap;
+            }
+
+            .sode-alt-course-details {
+                white-space: nowrap;
+                text-align: left;
+            }
+
+            .sode-alt-course-learn-btn {
+                background: #00a8e8;
+                color: #ffffff !important;
+                font-size: 13px;
+                font-weight: 700;
+                padding: 8px 18px;
+                border-radius: 6px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                text-decoration: none !important;
+                transition: background 0.2s ease, transform 0.1s ease;
+                box-shadow: 0 2px 5px rgba(0, 168, 232, 0.22);
+            }
+
+            .sode-alt-course-learn-btn:hover {
+                background: #0284c7;
+                color: #ffffff !important;
+                text-decoration: none !important;
+            }
+
+            .sode-alt-course-no-link {
+                color: #94a3b8;
+                font-weight: 500;
             }
 
             /* Responsive Breakpoints */
@@ -1064,13 +1144,24 @@ if (!function_exists('sode_alternate_universities_render')) {
 
                 .sode-alt-btn-group {
                     width: 100%;
+                    flex-wrap: wrap;
+                    gap: 10px;
                 }
 
-                .sode-alt-btn-courses,
+                .sode-alt-btn-learn,
                 .sode-alt-btn-help {
-                    flex: 1;
-                    padding: 9px 5px;
-                    font-size: 12px;
+                    flex: 1 1 calc(50% - 5px);
+                    padding: 10px 12px;
+                    font-size: 13.5px;
+                    text-align: center;
+                    white-space: nowrap;
+                }
+
+                .sode-alt-btn-courses {
+                    flex: 1 1 100%;
+                    width: 100%;
+                    padding: 10px 14px;
+                    font-size: 13.5px;
                     text-align: center;
                 }
 
@@ -1409,7 +1500,18 @@ if (!function_exists('sode_alternate_universities_render')) {
                                 </div>
 
                                 <!-- Action Buttons -->
+                                <?php
+                                $alt_learn_url = trim((string) ($uni['alt_learn_more_url'] ?? ''));
+                                $has_alt_learn_url = ($alt_learn_url !== '' && $alt_learn_url !== '#' && stripos($alt_learn_url, 'javascript:') !== 0);
+                                ?>
                                 <div class="sode-alt-btn-group">
+                                    <?php if ($has_alt_learn_url): ?>
+                                        <a href="<?php echo esc_url($alt_learn_url); ?>" target="_blank" rel="noopener noreferrer"
+                                            class="sode-alt-btn-learn">
+                                            Learn More
+                                        </a>
+                                    <?php endif; ?>
+
                                     <button type="button" class="sode-alt-btn-help applynow"
                                         data-uni-name="<?php echo esc_attr($uni_name); ?>"
                                         data-uni-slug="<?php echo esc_attr($uni_slug); ?>">
@@ -1418,7 +1520,7 @@ if (!function_exists('sode_alternate_universities_render')) {
 
                                     <button type="button" class="sode-alt-btn-courses sode-toggle-courses"
                                         data-target="courses-wrap-<?php echo esc_attr($uni_id); ?>">
-                                        <span>View course List</span>
+                                        <span>View Course List</span>
                                         <svg class="sode-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                             stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                                             <polyline points="6 9 12 15 18 9"></polyline>
@@ -1434,9 +1536,10 @@ if (!function_exists('sode_alternate_universities_render')) {
                                 <table class="sode-alt-table">
                                     <thead>
                                         <tr>
-                                            <th>COURSE</th>
+                                            <th>COURSES</th>
                                             <th>ELIGIBILITY CRITERIA</th>
-                                            <th>FEES PER SEMESTER</th>
+                                            <th>FEE PER SEMESTER</th>
+                                            <th>COURSE DETAILS</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -1459,6 +1562,8 @@ if (!function_exists('sode_alternate_universities_render')) {
                                                         $display_course_name = $c_name;
                                                     }
                                                 }
+                                                $main_course_url = trim((string) ($c['main_domain_course_link'] ?? ''));
+                                                $has_course_url = ($main_course_url !== '' && $main_course_url !== '#' && stripos($main_course_url, 'javascript:') !== 0);
                                             ?>
                                                 <tr>
                                                     <td class="sode-alt-course-name"><?php echo esc_html($display_course_name); ?></td>
@@ -1477,11 +1582,21 @@ if (!function_exists('sode_alternate_universities_render')) {
                                                     <td class="sode-alt-course-fee">
                                                         <?php echo esc_html(sode_alt_format_fee($c['per_semester_fee'])); ?>
                                                     </td>
+                                                    <td class="sode-alt-course-details">
+                                                        <?php if ($has_course_url): ?>
+                                                            <a href="<?php echo esc_url($main_course_url); ?>" target="_blank" rel="noopener noreferrer"
+                                                                class="sode-alt-course-learn-btn">
+                                                                Learn More
+                                                            </a>
+                                                        <?php else: ?>
+                                                            <span class="sode-alt-course-no-link">—</span>
+                                                        <?php endif; ?>
+                                                    </td>
                                                 </tr>
                                             <?php endforeach; ?>
                                         <?php else: ?>
                                             <tr>
-                                                <td colspan="3" style="text-align:center; padding: 18px; color: #64748b;">
+                                                <td colspan="4" style="text-align:center; padding: 18px; color: #64748b;">
                                                     Courses and fee structure details available upon counseling request.
                                                 </td>
                                             </tr>
@@ -1545,12 +1660,12 @@ if (!function_exists('sode_alternate_universities_render')) {
                                 wrap.classList.remove('is-open');
                                 this.classList.remove('is-active');
                                 const span = this.querySelector('span');
-                                if (span) span.textContent = 'View course List';
+                                if (span) span.textContent = 'View Course List';
                             } else {
                                 wrap.classList.add('is-open');
                                 this.classList.add('is-active');
                                 const span = this.querySelector('span');
-                                if (span) span.textContent = 'Hide course List';
+                                if (span) span.textContent = 'Hide Course List';
                             }
                         });
                     });

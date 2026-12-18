@@ -11,6 +11,14 @@ $active_page_key = 'mappings';
 $db = get_db_connection();
 sode_ensure_mapping_mode_unique_index($db);
 
+// Auto-check and add main_domain_course_link column if missing
+try {
+    $mc_chk = $db->query("SHOW COLUMNS FROM university_course_mappings LIKE 'main_domain_course_link'")->fetch();
+    if (!$mc_chk) {
+        $db->exec("ALTER TABLE university_course_mappings ADD COLUMN main_domain_course_link TEXT NULL AFTER course_link");
+    }
+} catch (Exception $e) {}
+
 $universities = $db->query("SELECT id, full_name, short_name FROM universities ORDER BY short_name ASC")->fetchAll();
 $courses = $db->query("SELECT id, full_name, short_name, level FROM courses ORDER BY full_name ASC")->fetchAll();
 
@@ -67,6 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $course_description = trim($_POST['course_description'] ?? '');
     $course_link = trim($_POST['course_link'] ?? '');
+    $main_domain_course_link = trim($_POST['main_domain_course_link'] ?? '');
     $eligibility_text = trim($_POST['eligibility_text'] ?? '');
     $one_time_processing_fee = trim($_POST['one_time_processing_fee'] ?? '');
     $tuition_fee = trim($_POST['tuition_fee'] ?? '');
@@ -95,12 +104,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $stmt = $db->prepare("
                 INSERT INTO university_course_mappings (
-                    university_id, course_id, mode, course_description, course_link, eligibility_text,
+                    university_id, course_id, mode, course_description, course_link, main_domain_course_link, eligibility_text,
                     one_time_processing_fee, tuition_fee, examination_fee, per_semester_fee, total_program_fee, syllabus_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
             $stmt->execute([
-                $university_id, $course_id, $mode, $course_description, $course_link, $eligibility_text,
+                $university_id, $course_id, $mode, $course_description, $course_link, $main_domain_course_link, $eligibility_text,
                 $one_time_processing_fee, $tuition_fee, $examination_fee, $per_semester_fee, $total_program_fee, $syllabus_json
             ]);
             $mapping_id = $db->lastInsertId();
@@ -223,14 +232,20 @@ require_once ADMIN_PATH . '/includes/header.php';
 
                     <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px;">
                         <div class="form-group">
-                            <label class="form-label">Course Official Page Link</label>
+                            <label class="form-label">Course Official Page Link (Subdomain)</label>
                             <input type="url" name="course_link" class="form-control" placeholder="https://...">
                         </div>
                         <div class="form-group">
-                            <label class="form-label">Eligibility Criteria</label>
-                            <input type="text" name="eligibility_text" class="form-control" placeholder="e.g. 10+2 / Graduation with min 50% marks">
-                            <small style="color:var(--text-dim); font-size:11.5px; margin-top:4px; display:block;">Leave blank to use global default eligibility.</small>
+                            <label class="form-label">Main Domain Course Page Link (Course Details)</label>
+                            <input type="url" name="main_domain_course_link" class="form-control" placeholder="https://distanceeducationschool.com/...">
+                            <small style="color:var(--text-dim); font-size:11.5px; margin-top:4px; display:block;">Opens in new tab from "COURSE DETAILS" Learn More button in Alternate Universities.</small>
                         </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Eligibility Criteria</label>
+                        <input type="text" name="eligibility_text" class="form-control" placeholder="e.g. 10+2 / Graduation with min 50% marks">
+                        <small style="color:var(--text-dim); font-size:11.5px; margin-top:4px; display:block;">Leave blank to use global default eligibility.</small>
                     </div>
 
                     <div class="form-group">
