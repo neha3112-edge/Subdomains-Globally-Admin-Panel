@@ -2002,7 +2002,7 @@ if (!function_exists('sode_courses_eligibility_text_render')) {
  * ====================================================================
  * Universal University Programs & Fee Table Component
  * Renders the 4-column dynamic program table:
- * PROGRAM | DURATION | FEE PER SEMESTER | MORE INFORMATION
+ * PROGRAMS | DURATION | FEE PER SEMESTER | MORE INFORMATION
  * ====================================================================
  */
 if (!function_exists('sode_university_programs_table_render')) {
@@ -2012,7 +2012,7 @@ if (!function_exists('sode_university_programs_table_render')) {
             'university' => '',
             'uni' => '',
             'mode' => 'all',            // 'all', 'online', 'distance'
-            'program_col' => 'PROGRAM',
+            'program_col' => 'PROGRAMS',
             'duration_col' => 'DURATION',
             'fee_col' => 'FEE PER SEMESTER',
             'more_info_col' => 'MORE INFORMATION',
