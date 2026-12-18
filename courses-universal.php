@@ -1344,10 +1344,10 @@ if (!function_exists('sode_courses_tabs_render')) {
 
                     function startAutoplay() {
                         stopAutoplay();
-                        if (isHovered) return;
+                        if (isHovered || !pane.classList.contains('active')) return;
                         if (!shouldEnableSlider()) return;
                         autoplayTimer = setInterval(function () {
-                            if (!isHovered) {
+                            if (!isHovered && pane.classList.contains('active')) {
                                 goNext();
                             }
                         }, 2000);
@@ -1434,11 +1434,11 @@ if (!function_exists('sode_courses_tabs_render')) {
                     };
                 }
 
-                // Initialize all panes
+                // Initialize all panes (use paneMode key name so token replacement never touches JS brackets)
                 panes.forEach(function (p) {
-                    var mode = p.getAttribute('data-pane-mode');
-                    if (mode) {
-                        sliderControllers[mode] = initSliderForPane(p);
+                    var paneMode = p.getAttribute('data-pane-mode');
+                    if (paneMode) {
+                        sliderControllers[paneMode] = initSliderForPane(p);
                     }
                 });
 
@@ -1450,23 +1450,25 @@ if (!function_exists('sode_courses_tabs_render')) {
                         this.classList.add('active');
 
                         // Stop all autoplays across all panes
-                        Object.keys(sliderControllers).forEach(function (k) {
-                            if (sliderControllers[k] && typeof sliderControllers[k].stopAutoplay === 'function') {
-                                sliderControllers[k].stopAutoplay();
+                        Object.keys(sliderControllers).forEach(function (ctrlKey) {
+                            var ctrl = sliderControllers[ctrlKey];
+                            if (ctrl && typeof ctrl.stopAutoplay === 'function') {
+                                ctrl.stopAutoplay();
                             }
                         });
 
                         panes.forEach(function (p) {
-                            var mode = p.getAttribute('data-pane-mode');
-                            if (mode === targetMode) {
+                            var paneMode = p.getAttribute('data-pane-mode');
+                            if (paneMode === targetMode) {
                                 p.classList.add('active');
                                 // Delay slightly for display:block rendering
                                 setTimeout(function () {
-                                    if (sliderControllers[mode]) {
-                                        sliderControllers[mode].updateSlider();
-                                        sliderControllers[mode].startAutoplay();
+                                    var ctrl = sliderControllers[paneMode];
+                                    if (ctrl) {
+                                        ctrl.updateSlider();
+                                        ctrl.startAutoplay();
                                     } else {
-                                        sliderControllers[mode] = initSliderForPane(p);
+                                        sliderControllers[paneMode] = initSliderForPane(p);
                                     }
                                 }, 40);
                             } else {
@@ -1477,9 +1479,10 @@ if (!function_exists('sode_courses_tabs_render')) {
                 });
 
                 window.addEventListener('resize', function () {
-                    Object.keys(sliderControllers).forEach(function (k) {
-                        if (sliderControllers[k] && typeof sliderControllers[k].updateSlider === 'function') {
-                            sliderControllers[k].updateSlider();
+                    Object.keys(sliderControllers).forEach(function (ctrlKey) {
+                        var ctrl = sliderControllers[ctrlKey];
+                        if (ctrl && typeof ctrl.updateSlider === 'function') {
+                            ctrl.updateSlider();
                         }
                     });
                 });
