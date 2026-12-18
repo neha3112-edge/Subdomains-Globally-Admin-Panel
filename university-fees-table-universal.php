@@ -193,13 +193,16 @@ if (!function_exists('sode_matrix_format_fee')) {
         if ($fee === '' || $fee === '0' || strtolower($fee) === 'n/a') {
             return 'N/A';
         }
+        $fee = preg_replace('/^(?:INR|RS\.?)\s*/i', '', $fee);
+        $fee = preg_replace('/₹\s+/', '₹', trim($fee));
         if (strpos($fee, '₹') !== false) {
             return $fee;
         }
-        if (is_numeric(str_replace([',', ' '], '', $fee))) {
-            return '₹ ' . number_format((float) str_replace([',', ' '], '', $fee));
+        $num_clean = str_replace([',', ' '], '', $fee);
+        if (is_numeric($num_clean)) {
+            return '₹' . number_format((float) $num_clean);
         }
-        return '₹ ' . $fee;
+        return '₹' . $fee;
     }
 }
 
@@ -444,6 +447,9 @@ if (!function_exists('sode_render_uni_fees_row_cells')) {
         <!-- Course Fee Columns -->
         <?php foreach ($columns as $col):
             $val = $uni['fees'][$col['clean_name']] ?? 'N/A';
+            if ($val !== 'N/A') {
+                $val = preg_replace('/₹\s+/', '₹', trim((string) $val));
+            }
             $is_na = ($val === 'N/A');
             ?>
             <td class="sode-uni-td-fee <?php echo $is_na ? 'is-na' : ''; ?>">

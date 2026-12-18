@@ -32,7 +32,7 @@ if (empty($uni_input)) {
 }
 
 // 1. Cache-First Check: Return instantly if cached (ZERO DB Connection)
-$cache_key = 'api:university_fees_table:' . md5($uni_input);
+$cache_key = 'api:university_fees_table:v2:' . md5($uni_input);
 $cached_response = Sode_Redis::get($cache_key);
 if ($cached_response !== null) {
     header('X-Cache: HIT (Redis)');
@@ -234,12 +234,14 @@ try {
 
             // Format fee string
             if ($fee_val !== null && trim($fee_val) !== '' && trim($fee_val) !== '0' && strtolower(trim($fee_val)) !== 'n/a') {
-                $clean_fee = trim($fee_val);
+                $clean_fee = preg_replace('/^(?:INR|RS\.?)\s*/i', '', trim($fee_val));
+                $clean_fee = preg_replace('/₹\s+/', '₹', trim($clean_fee));
                 if (strpos($clean_fee, '₹') === false) {
-                    if (is_numeric(str_replace([',', ' '], '', $clean_fee))) {
-                        $clean_fee = '₹ ' . number_format((float)str_replace([',', ' '], '', $clean_fee));
+                    $num_clean = str_replace([',', ' '], '', $clean_fee);
+                    if (is_numeric($num_clean)) {
+                        $clean_fee = '₹' . number_format((float) $num_clean);
                     } else {
-                        $clean_fee = '₹ ' . $clean_fee;
+                        $clean_fee = '₹' . $clean_fee;
                     }
                 }
                 $fees_row[$col['clean_name']] = $clean_fee;
