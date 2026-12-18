@@ -210,10 +210,10 @@ if (!empty($params['university']) && empty($params['uni'])) {
 $cache_params = $params;
 unset($cache_params['_t'], $cache_params['t'], $cache_params['_']);
 
-// Cache individual display components in Redis (Bumped to v23)
+// Cache individual display components in Redis (Bumped to v24)
 $is_cacheable = ($component !== 'batch' && $component !== 'get_lead_token' && $component !== 'send_lead');
 
-$cache_key = 'ssr:component:v23:' . md5($component . '|' . json_encode($cache_params));
+$cache_key = 'ssr:component:v24:' . md5($component . '|' . json_encode($cache_params));
 
 if ($is_cacheable && class_exists('Sode_Redis') && Sode_Redis::isAvailable()) {
     $cached_html = Sode_Redis::get($cache_key);
@@ -527,7 +527,7 @@ if ($component === 'batch') {
     $use_redis = class_exists('Sode_Redis') && Sode_Redis::isAvailable();
     $uni_slug = $params['uni'] ?? '';
 
-    $batch_cache_key = 'ssr:batch:v23:' . md5($uni_slug . '|' . json_encode($items));
+    $batch_cache_key = 'ssr:batch:v24:' . md5($uni_slug . '|' . json_encode($items));
     if ($use_redis) {
         $cached_batch = Sode_Redis::get($batch_cache_key);
         if ($cached_batch && is_array($cached_batch) && !empty($cached_batch['success'])) {
