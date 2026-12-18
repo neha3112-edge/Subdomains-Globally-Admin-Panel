@@ -418,7 +418,7 @@ if (!function_exists('sode_render_university_programmes_table')) {
         ob_start();
         ?>
         <div class="sode-uni-programmes-table-wrap<?php echo $extra_class; ?>">
-            <style>
+            <style data-nowprocket="1" data-no-optimize="1">
                 .sode-uni-programmes-table-wrap {
                     width: 100%;
                     margin: 0;
