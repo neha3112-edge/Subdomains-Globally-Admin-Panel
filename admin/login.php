@@ -14,6 +14,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $longitude = trim($_POST['longitude'] ?? '');
     $location_address = trim($_POST['location_address'] ?? '');
     $location_accuracy = trim($_POST['location_accuracy'] ?? '');
+    $location_source = trim($_POST['location_source'] ?? 'gps');
+    $has_coords = ($latitude !== '' && $longitude !== '');
+    $is_ip_fallback = (!$has_coords && $location_source === 'ip_fallback');
 
     // 1. Rate Limiting Check: Max 3 failed attempts in 15 minutes
     $lockout = check_login_lockout($identifier, 3, 15);
@@ -24,14 +27,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif (empty($identifier) || empty($password)) {
         $error = 'Please enter both email/username and password.';
-    } elseif (empty($latitude) || empty($longitude)) {
+    } elseif (!$has_coords && !$is_ip_fallback) {
         $error = '📍 Location access is required to sign in. Please enable location permissions in your browser and try again.';
         if (function_exists('log_login_attempt')) {
             log_login_attempt($identifier, 'FAILED', 'Blocked: Location Permission Denied/Missing');
         }
     } else {
         // 2. Server-side IP Geofencing & Anti-Fake GPS Location Check
-        $geo_check = verify_server_ip_and_location($latitude, $longitude);
+        $geo_check = verify_server_ip_and_location($latitude, $longitude, null, $is_ip_fallback);
         if (!$geo_check['success']) {
             $error = $geo_check['message'];
             if (function_exists('log_login_attempt')) {
@@ -43,11 +46,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]);
             }
         } else {
+            $geo_details = $geo_check['details'] ?? [];
             $location_data = [
-                'latitude' => $latitude,
-                'longitude' => $longitude,
-                'location_address' => $location_address,
-                'location_accuracy' => $location_accuracy
+                'latitude' => $has_coords ? $latitude : ($geo_details['latitude'] ?? ''),
+                'longitude' => $has_coords ? $longitude : ($geo_details['longitude'] ?? ''),
+                'location_address' => $has_coords ? $location_address : ($geo_details['location_address'] ?? $location_address),
+                'location_accuracy' => $has_coords ? $location_accuracy : ($geo_details['location_accuracy'] ?? 'IP-Based')
             ];
             $res = attempt_login($identifier, $password, $location_data);
             if ($res['success']) {
@@ -322,6 +326,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <input type="hidden" name="longitude" id="loc_longitude" value="">
             <input type="hidden" name="location_accuracy" id="loc_accuracy" value="">
             <input type="hidden" name="location_address" id="loc_address" value="">
+            <input type="hidden" name="location_source" id="loc_source" value="gps">
 
             <div class="form-group">
                 <label class="form-label">Email or Username</label>
@@ -394,11 +399,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    function isGeolocationPolicyBlocked(err = null) {
+        try {
+            if (document.permissionsPolicy && typeof document.permissionsPolicy.allowsFeature === 'function' && !document.permissionsPolicy.allowsFeature('geolocation')) {
+                return true;
+            }
+            if (document.featurePolicy && typeof document.featurePolicy.allowsFeature === 'function' && !document.featurePolicy.allowsFeature('geolocation')) {
+                return true;
+            }
+        } catch (e) {}
+        if (err && err.message && /permissions\s*policy|feature\s*policy/i.test(err.message)) {
+            return true;
+        }
+        return false;
+    }
+
+    function activateIpFallbackMode(shouldAutoSubmit = false) {
+        document.getElementById('loc_source').value = 'ip_fallback';
+        locationAcquired = true;
+        isRequesting = false;
+        updateLocationUI(
+            'success',
+            'Network Location Mode Active 🛡️',
+            'Browser GPS is restricted by server policy; your location will be verified via your network IP on sign in.',
+            false
+        );
+        if (shouldAutoSubmit && window.pendingFormSubmit) {
+            window.pendingFormSubmit = false;
+            document.getElementById('loginForm').submit();
+        }
+    }
+
     function requestUserLocation(userTriggered = false) {
-        if (!navigator.geolocation) {
-            updateLocationUI('error', 'Geolocation Unsupported', 'Your browser does not support Geolocation. Please use a modern browser to sign in.', false);
+        if (!navigator.geolocation || isGeolocationPolicyBlocked()) {
+            activateIpFallbackMode(userTriggered);
             return;
         }
+
+        document.getElementById('loc_source').value = 'gps';
 
         isRequesting = true;
         updateLocationUI('pending', 'Requesting Exact Location...', 'Please click <strong>"Allow"</strong> when prompted to access your location.', false);
@@ -463,6 +501,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             },
             function(error) {
+                if (isGeolocationPolicyBlocked(error)) {
+                    activateIpFallbackMode(userTriggered);
+                    return;
+                }
+
                 locationAcquired = false;
                 isRequesting = false;
                 window.pendingFormSubmit = false;
@@ -491,6 +534,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     document.getElementById('loginForm').addEventListener('submit', function(e) {
         const lat = document.getElementById('loc_latitude').value;
         const lng = document.getElementById('loc_longitude').value;
+        const src = document.getElementById('loc_source').value;
+
+        if (src === 'ip_fallback' && locationAcquired) {
+            return;
+        }
 
         if (!lat || !lng || !locationAcquired) {
             e.preventDefault();
