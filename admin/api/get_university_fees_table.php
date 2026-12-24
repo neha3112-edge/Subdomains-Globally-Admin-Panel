@@ -32,7 +32,7 @@ if (empty($uni_input)) {
 }
 
 // 1. Cache-First Check: Return instantly if cached (ZERO DB Connection)
-$cache_key = 'api:university_fees_table:v3:' . md5($uni_input);
+$cache_key = 'api:university_fees_table:v4:' . md5($uni_input);
 $cached_response = Sode_Redis::get($cache_key);
 if ($cached_response !== null) {
     header('X-Cache: HIT (Redis)');
@@ -159,17 +159,24 @@ try {
     $default_mode = !empty($current_uni['mode']) ? trim($current_uni['mode']) : 'Online';
     $columns = [];
     foreach ($current_courses as $c) {
-        $clean_name = strtoupper(str_replace(['.', ' '], '', trim($c['short_name'])));
+        $raw_short = trim($c['short_name']);
+        $clean_name = strtoupper(str_replace(['.', ' '], '', $raw_short));
+        $display_name = str_ireplace(
+            ['B.Com', 'M.Com', 'B.Sc', 'M.Sc', 'B. Com', 'M. Com', 'B. Sc', 'M. Sc'],
+            ['BCOM', 'MCOM', 'BSC', 'MSC', 'BCOM', 'MCOM', 'BSC', 'MSC'],
+            $raw_short
+        );
+        $display_name = strtoupper(trim(preg_replace('/\s+/', ' ', str_replace('.', '', $display_name))));
         $course_mode = !empty($c['mode']) ? trim($c['mode']) : $default_mode;
-        $mode_prefix = ($course_mode !== '' && stripos($clean_name, $course_mode) === false)
+        $mode_prefix = ($course_mode !== '' && stripos($display_name, $course_mode) === false)
             ? strtoupper($course_mode) . ' '
             : '';
         $columns[] = [
             'course_id'   => (int) $c['course_id'],
-            'short_name'  => trim($c['short_name']),
+            'short_name'  => $raw_short,
             'clean_name'  => $clean_name,
             'mode'        => $course_mode,
-            'header_text' => $mode_prefix . $clean_name . ' (PER SEMESTER FEE)',
+            'header_text' => $mode_prefix . $display_name . ' (PER SEMESTER FEE)',
         ];
     }
 
