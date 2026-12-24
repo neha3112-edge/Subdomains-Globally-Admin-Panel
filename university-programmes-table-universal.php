@@ -411,7 +411,6 @@ if (!function_exists('sode_render_university_programmes_table')) {
         }
 
         $programmes = $data['programmes'];
-        $override_mode = !empty($atts['mode']) ? trim($atts['mode']) : '';
         $override_ugc = !empty($atts['ugc']) ? trim($atts['ugc']) : 'Yes';
         $extra_class = !empty($atts['class']) ? ' ' . esc_attr($atts['class']) : '';
 
@@ -500,11 +499,6 @@ if (!function_exists('sode_render_university_programmes_table')) {
                     color: #1e293b;
                 }
 
-                .sode-uni-programmes-table tbody td.col-mode {
-                    font-weight: 400;
-                    color: #1e293b;
-                }
-
                 @media (max-width: 768px) {
                     .sode-uni-programmes-table thead th {
                         padding: 13px 15px;
@@ -522,15 +516,13 @@ if (!function_exists('sode_render_university_programmes_table')) {
                 <table class="sode-uni-programmes-table">
                     <thead>
                         <tr>
-                            <th scope="col" style="width: 32%;">PROGRAMS</th>
-                            <th scope="col" style="width: 26%;">LEVEL</th>
-                            <th scope="col" style="width: 24%;">UGC-DEB APPROVED</th>
-                            <th scope="col" style="width: 18%;">MODE</th>
+                            <th scope="col" style="width: 40%;">PROGRAMS</th>
+                            <th scope="col" style="width: 32%;">LEVEL</th>
+                            <th scope="col" style="width: 28%;">UGC-DEB APPROVED</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php foreach ($programmes as $item):
-                            $mode_val = $override_mode ? $override_mode : $item['mode'];
                             $ugc_val = $override_ugc ? $override_ugc : $item['approved'];
                             $raw_item_link = trim((string) ($item['link'] ?? ($item['course_link'] ?? '')));
                             $has_link = (
@@ -550,7 +542,6 @@ if (!function_exists('sode_render_university_programmes_table')) {
                                 </td>
                                 <td class="col-level"><?php echo esc_html($item['level']); ?></td>
                                 <td class="col-approved"><?php echo esc_html($ugc_val); ?></td>
-                                <td class="col-mode"><?php echo esc_html($mode_val); ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
