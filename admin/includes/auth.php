@@ -255,27 +255,33 @@ function check_login_lockout($identifier, $max_attempts = 3, $lockout_mins = 15)
  * Server-Side Geofencing & Anti-Fake Location Protection Engine
  * Detects real client network IP, blocks high-risk foreign countries,
  * and detects GPS spoofing (e.g. browser DevTools / fake coordinates).
+ * When browser GPS is blocked by a browser/server Permissions-Policy,
+ * $allow_ip_fallback = true verifies location via server-side IP geolocation.
  * 
  * @param float|string $latitude
  * @param float|string $longitude
  * @param string|null  $client_ip
+ * @param bool         $allow_ip_fallback
  * @return array ['success' => bool, 'message' => string, 'details' => array]
  */
-function verify_server_ip_and_location($latitude, $longitude, $client_ip = null) {
+function verify_server_ip_and_location($latitude, $longitude, $client_ip = null, $allow_ip_fallback = false) {
     if (!$client_ip) {
         $client_ip = function_exists('get_client_ip_address') ? get_client_ip_address() : ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
     }
 
-    $lat = filter_var($latitude, FILTER_VALIDATE_FLOAT);
-    $lng = filter_var($longitude, FILTER_VALIDATE_FLOAT);
+    $has_gps = ($latitude !== '' && $latitude !== null && $longitude !== '' && $longitude !== null);
+    $lat = $has_gps ? filter_var($latitude, FILTER_VALIDATE_FLOAT) : false;
+    $lng = $has_gps ? filter_var($longitude, FILTER_VALIDATE_FLOAT) : false;
 
-    // 1. Basic coordinate boundary check
-    if ($lat === false || $lng === false || $lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
-        return [
-            'success' => false,
-            'message' => 'Invalid or malformed GPS coordinates detected. Access blocked.',
-            'details' => ['reason' => 'Invalid Coordinate Range', 'ip' => $client_ip]
-        ];
+    // 1. Basic coordinate boundary check (when GPS coordinates are supplied or required)
+    if ($has_gps || !$allow_ip_fallback) {
+        if ($lat === false || $lng === false || $lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
+            return [
+                'success' => false,
+                'message' => 'Invalid or malformed GPS coordinates detected. Access blocked.',
+                'details' => ['reason' => 'Invalid Coordinate Range', 'ip' => $client_ip]
+            ];
+        }
     }
 
     // 2. Detect local / private network IPs (allow for localhost / intranet testing)
@@ -288,23 +294,37 @@ function verify_server_ip_and_location($latitude, $longitude, $client_ip = null)
         return [
             'success' => true,
             'message' => 'Local Network Access Verified',
-            'details' => ['ip' => $client_ip, 'country' => 'LOCAL', 'is_local' => true]
+            'details' => [
+                'ip' => $client_ip,
+                'country' => 'LOCAL',
+                'is_local' => true,
+                'latitude' => $has_gps ? $lat : '0',
+                'longitude' => $has_gps ? $lng : '0',
+                'location_address' => 'Local Network (IP Verified)',
+                'location_accuracy' => $has_gps ? null : 'IP-Based'
+            ]
         ];
     }
 
     // 3. Server-side Country & Geolocation Resolution
     $country_code = null;
     $country_name = null;
+    $region_name = null;
     $city = null;
+    $ip_lat = null;
+    $ip_lng = null;
 
     // Check Cloudflare header first
     if (!empty($_SERVER['HTTP_CF_IPCOUNTRY'])) {
-        $country_code = strtoupper(trim($_SERVER['HTTP_CF_IPCOUNTRY']));
+        $cf_code = strtoupper(trim($_SERVER['HTTP_CF_IPCOUNTRY']));
+        if ($cf_code !== 'XX' && $cf_code !== 'T1') {
+            $country_code = $cf_code;
+        }
     }
 
-    // If Cloudflare header is missing or generic (XX / T1), query IP lookup with caching
-    if (!$country_code || $country_code === 'XX' || $country_code === 'T1') {
-        $cache_key = 'ip_geo:' . md5($client_ip);
+    // Query IP lookup when country code is missing OR when IP fallback needs coordinates/city
+    if (!$country_code || ($allow_ip_fallback && !$has_gps)) {
+        $cache_key = 'ip_geo_v2:' . md5($client_ip);
         $cached_geo = null;
 
         if (class_exists('Sode_Redis')) {
@@ -314,9 +334,12 @@ function verify_server_ip_and_location($latitude, $longitude, $client_ip = null)
         }
 
         if ($cached_geo && is_array($cached_geo)) {
-            $country_code = $cached_geo['country_code'] ?? null;
+            $country_code = $cached_geo['country_code'] ?? $country_code;
             $country_name = $cached_geo['country'] ?? null;
-            $city = $cached_geo['city'] ?? null;
+            $region_name  = $cached_geo['region'] ?? null;
+            $city         = $cached_geo['city'] ?? null;
+            $ip_lat       = $cached_geo['lat'] ?? null;
+            $ip_lng       = $cached_geo['lon'] ?? null;
         } else {
             // Lightweight HTTP lookup (timeout: 1.5 seconds)
             $ctx = stream_context_create([
@@ -325,26 +348,40 @@ function verify_server_ip_and_location($latitude, $longitude, $client_ip = null)
                     'user_agent' => 'SodeSecurityEngine/2.0'
                 ]
             ]);
-            $geo_json = @file_get_contents("http://ip-api.com/json/{$client_ip}?fields=status,country,countryCode,city,proxy,hosting", false, $ctx);
+            $geo_json = @file_get_contents("http://ip-api.com/json/{$client_ip}?fields=status,country,countryCode,regionName,city,lat,lon,proxy,hosting", false, $ctx);
             if ($geo_json) {
                 $geo_data = @json_decode($geo_json, true);
                 if (!empty($geo_data) && ($geo_data['status'] ?? '') === 'success') {
-                    $country_code = strtoupper($geo_data['countryCode'] ?? '');
+                    $country_code = strtoupper($geo_data['countryCode'] ?? ($country_code ?? ''));
                     $country_name = $geo_data['country'] ?? '';
-                    $city = $geo_data['city'] ?? '';
+                    $region_name  = $geo_data['regionName'] ?? '';
+                    $city         = $geo_data['city'] ?? '';
+                    $ip_lat       = isset($geo_data['lat']) ? (string)$geo_data['lat'] : null;
+                    $ip_lng       = isset($geo_data['lon']) ? (string)$geo_data['lon'] : null;
 
                     if (class_exists('Sode_Redis') && $country_code) {
                         try {
                             Sode_Redis::set($cache_key, [
                                 'country_code' => $country_code,
-                                'country' => $country_name,
-                                'city' => $city
+                                'country'      => $country_name,
+                                'region'       => $region_name,
+                                'city'         => $city,
+                                'lat'          => $ip_lat,
+                                'lon'          => $ip_lng
                             ], 86400); // 24-hour cache
                         } catch (Exception $e) {}
                     }
                 }
             }
         }
+    }
+
+    if ($allow_ip_fallback && !$has_gps && empty($country_code)) {
+        return [
+            'success' => false,
+            'message' => 'Unable to verify your network location right now. Please try again or use a browser with GPS allowed.',
+            'details' => ['ip' => $client_ip, 'reason' => 'IP Geolocation Lookup Unavailable']
+        ];
     }
 
     // 4. Geofencing check: Restricted Countries / Allowed Countries
@@ -374,7 +411,7 @@ function verify_server_ip_and_location($latitude, $longitude, $client_ip = null)
 
     // 5. Anti-Spoofing: Cross-verify Client GPS with India Boundaries
     // India Approximate Geo Bounds: Lat 6.5°N to 37.5°N, Long 68.0°E to 97.5°E
-    if ($country_code === 'IN') {
+    if ($has_gps && $country_code === 'IN') {
         $is_in_india_box = ($lat >= 6.0 && $lat <= 38.5 && $lng >= 68.0 && $lng <= 98.0);
         if (!$is_in_india_box) {
             return [
@@ -385,15 +422,22 @@ function verify_server_ip_and_location($latitude, $longitude, $client_ip = null)
         }
     }
 
+    $resolved_lat = $has_gps ? $lat : $ip_lat;
+    $resolved_lng = $has_gps ? $lng : $ip_lng;
+    $addr_parts = array_filter([$city, $region_name, $country_name ?: $country_code]);
+    $resolved_address = !empty($addr_parts) ? implode(', ', $addr_parts) . ' (IP Verified)' : (($country_code ?: 'IN') . ' (IP Verified)');
+
     return [
         'success' => true,
         'message' => 'Location & Network Verified',
         'details' => [
-            'ip' => $client_ip,
-            'country_code' => $country_code ?? 'UNKNOWN',
-            'city' => $city ?? '',
-            'latitude' => $lat,
-            'longitude' => $lng
+            'ip'                => $client_ip,
+            'country_code'      => $country_code ?? 'UNKNOWN',
+            'city'              => $city ?? '',
+            'latitude'          => $resolved_lat,
+            'longitude'         => $resolved_lng,
+            'location_address'  => $has_gps ? null : $resolved_address,
+            'location_accuracy' => $has_gps ? null : 'IP-Based'
         ]
     ];
 }
