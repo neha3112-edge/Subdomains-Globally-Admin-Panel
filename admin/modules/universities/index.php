@@ -39,16 +39,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
     }
 }
 
-// Search setup
+// Filter & Search setup
 $search = trim($_GET['q'] ?? '');
-$where_sql = "";
+$mode_filter = trim($_GET['mode'] ?? '');
+if (strtolower($mode_filter) === 'all') $mode_filter = '';
+
+// Fetch distinct available Modes from universities for filter dropdown
+$available_modes = [];
+try {
+    $available_modes = $db->query("
+        SELECT DISTINCT TRIM(u.mode) AS val
+        FROM universities u
+        WHERE u.mode IS NOT NULL AND TRIM(u.mode) != ''
+        ORDER BY val ASC
+    ")->fetchAll(PDO::FETCH_COLUMN);
+} catch (Exception $e) {
+    $available_modes = ['Online', 'Distance', 'Online & Distance'];
+}
+
+$conditions = [];
 $params = [];
 if ($search !== '') {
-    $where_sql = "WHERE (u.full_name LIKE :q1 OR u.short_name LIKE :q2 OR u.slug LIKE :q3)";
-    $params[':q1'] = '%' . $search . '%';
-    $params[':q2'] = '%' . $search . '%';
-    $params[':q3'] = '%' . $search . '%';
+    $conditions[] = "(u.full_name LIKE :q1 OR u.short_name LIKE :q2 OR u.slug LIKE :q3 OR u.mode LIKE :q4)";
+    $like = '%' . $search . '%';
+    $params[':q1'] = $like;
+    $params[':q2'] = $like;
+    $params[':q3'] = $like;
+    $params[':q4'] = $like;
 }
+if ($mode_filter !== '') {
+    $conditions[] = "LOWER(TRIM(u.mode)) = LOWER(:mode_filter)";
+    $params[':mode_filter'] = $mode_filter;
+}
+$where_sql = !empty($conditions) ? ('WHERE ' . implode(' AND ', $conditions)) : '';
+$has_active_filters = ($search !== '' || $mode_filter !== '');
 
 // Pagination setup
 $pagination = sode_get_pagination_params(10);
@@ -57,7 +81,7 @@ $per_page = $pagination['per_page'];
 $offset = $pagination['offset'];
 
 // Total count
-if ($search !== '') {
+if ($where_sql !== '') {
     $count_stmt = $db->prepare("SELECT COUNT(*) FROM universities u $where_sql");
     $count_stmt->execute($params);
     $total_universities = (int)$count_stmt->fetchColumn();
@@ -93,17 +117,30 @@ require_once ADMIN_PATH . '/includes/header.php';
     <?php echo rbac_render_add_button(BASE_URL . '/modules/universities/create.php', 'Add New University', 'btn-primary btn-sm', 'padding:10px 18px; font-size:13.5px; text-decoration:none;'); ?>
 </div>
 
-<!-- Full Width Search Bar -->
+<!-- Full Width Search & Filter Bar -->
 <div class="search-section-card">
     <form method="GET" action="" class="search-section-form">
+        <?php if (!empty($_GET['per_page'])): ?>
+            <input type="hidden" name="per_page" value="<?php echo (int)$_GET['per_page']; ?>">
+        <?php endif; ?>
         <div class="search-input-wrap">
             <span class="search-icon">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
             </span>
-            <input type="text" name="q" value="<?php echo htmlspecialchars($search); ?>" placeholder="Search universities by name, short code, or slug..." class="form-control">
+            <input type="text" name="q" value="<?php echo htmlspecialchars($search); ?>" placeholder="Search universities by name, short code, slug, or mode..." class="form-control">
+        </div>
+        <div style="min-width:175px;">
+            <select name="mode" aria-label="Filter by Mode" class="form-control" style="height:42px; font-size:13.5px; cursor:pointer;" onchange="this.form.submit()">
+                <option value="">Mode: All</option>
+                <?php foreach ($available_modes as $mode_opt): ?>
+                    <option value="<?php echo htmlspecialchars($mode_opt); ?>" <?php echo strcasecmp($mode_filter, $mode_opt) === 0 ? 'selected' : ''; ?>>
+                        <?php echo htmlspecialchars($mode_opt); ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
         </div>
         <button type="submit" class="search-btn-theme">Search</button>
-        <?php if (!empty($search)): ?>
+        <?php if ($has_active_filters): ?>
             <a href="<?php echo BASE_URL; ?>/modules/universities/index.php" class="search-btn-clear">Clear</a>
         <?php endif; ?>
     </form>
@@ -128,7 +165,7 @@ require_once ADMIN_PATH . '/includes/header.php';
                 <?php if (empty($universities)): ?>
                     <tr>
                         <td colspan="8" style="text-align:center; padding:40px; color:var(--text-dim);">
-                            <?php echo $search !== '' ? 'No universities match your search query "' . htmlspecialchars($search) . '".' : 'No universities found. Click "Add New University" to create your first record.'; ?>
+                            <?php echo $has_active_filters ? 'No universities match your search or filter criteria.' : 'No universities found. Click "Add New University" to create your first record.'; ?>
                         </td>
                     </tr>
                 <?php else: ?>
