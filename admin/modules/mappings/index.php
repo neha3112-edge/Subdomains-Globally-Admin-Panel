@@ -38,18 +38,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
     }
 }
 
-// Search setup
+// Filter & Search setup
 $search = trim($_GET['q'] ?? '');
-$where_sql = "";
+$mode_filter = trim($_GET['mode'] ?? '');
+$level_filter = trim($_GET['level'] ?? '');
+if (strtolower($mode_filter) === 'all') $mode_filter = '';
+if (strtolower($level_filter) === 'all') $level_filter = '';
+
+// Fetch distinct available Modes & Levels from active mappings for filter dropdowns
+$available_modes = [];
+$available_levels = [];
+try {
+    $available_modes = $db->query("
+        SELECT DISTINCT TRIM(ucm.mode) AS val
+        FROM university_course_mappings ucm
+        INNER JOIN universities u ON ucm.university_id = u.id
+        INNER JOIN courses c ON ucm.course_id = c.id
+        WHERE ucm.mode IS NOT NULL AND TRIM(ucm.mode) != ''
+        ORDER BY val ASC
+    ")->fetchAll(PDO::FETCH_COLUMN);
+
+    $available_levels = $db->query("
+        SELECT DISTINCT TRIM(c.level) AS val
+        FROM university_course_mappings ucm
+        INNER JOIN universities u ON ucm.university_id = u.id
+        INNER JOIN courses c ON ucm.course_id = c.id
+        WHERE c.level IS NOT NULL AND TRIM(c.level) != ''
+        ORDER BY val ASC
+    ")->fetchAll(PDO::FETCH_COLUMN);
+} catch (Exception $e) {
+    $available_modes = ['Online', 'Distance'];
+    $available_levels = ['UG', 'PG'];
+}
+
+$conditions = [];
 $params = [];
 if ($search !== '') {
-    $where_sql = "WHERE (u.full_name LIKE :q1 OR u.short_name LIKE :q2 OR c.full_name LIKE :q3 OR c.short_name LIKE :q4 OR ucm.mode LIKE :q5)";
-    $params[':q1'] = '%' . $search . '%';
-    $params[':q2'] = '%' . $search . '%';
-    $params[':q3'] = '%' . $search . '%';
-    $params[':q4'] = '%' . $search . '%';
-    $params[':q5'] = '%' . $search . '%';
+    $conditions[] = "(u.full_name LIKE :q1 OR u.short_name LIKE :q2 OR c.full_name LIKE :q3 OR c.short_name LIKE :q4 OR ucm.mode LIKE :q5 OR c.level LIKE :q6)";
+    $like = '%' . $search . '%';
+    $params[':q1'] = $like;
+    $params[':q2'] = $like;
+    $params[':q3'] = $like;
+    $params[':q4'] = $like;
+    $params[':q5'] = $like;
+    $params[':q6'] = $like;
 }
+if ($mode_filter !== '') {
+    $conditions[] = "LOWER(TRIM(ucm.mode)) = LOWER(:mode_filter)";
+    $params[':mode_filter'] = $mode_filter;
+}
+if ($level_filter !== '') {
+    $conditions[] = "LOWER(TRIM(c.level)) = LOWER(:level_filter)";
+    $params[':level_filter'] = $level_filter;
+}
+$where_sql = !empty($conditions) ? ('WHERE ' . implode(' AND ', $conditions)) : '';
+$has_active_filters = ($search !== '' || $mode_filter !== '' || $level_filter !== '');
 
 // Pagination setup
 $pagination = sode_get_pagination_params(10);
@@ -58,7 +101,7 @@ $per_page = $pagination['per_page'];
 $offset = $pagination['offset'];
 
 // Total count
-if ($search !== '') {
+if ($where_sql !== '') {
     $count_stmt = $db->prepare("
         SELECT COUNT(*) 
         FROM university_course_mappings ucm
@@ -108,17 +151,40 @@ require_once ADMIN_PATH . '/includes/header.php';
     <?php echo rbac_render_add_button(BASE_URL . '/modules/mappings/create.php', 'Map New Course', 'btn-primary btn-sm', 'padding:10px 18px; font-size:13.5px; text-decoration:none;'); ?>
 </div>
 
-<!-- Full Width Search Bar -->
+<!-- Full Width Search & Filter Bar -->
 <div class="search-section-card">
     <form method="GET" action="" class="search-section-form">
+        <?php if (!empty($_GET['per_page'])): ?>
+            <input type="hidden" name="per_page" value="<?php echo (int)$_GET['per_page']; ?>">
+        <?php endif; ?>
         <div class="search-input-wrap">
             <span class="search-icon">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
             </span>
-            <input type="text" name="q" value="<?php echo htmlspecialchars($search); ?>" placeholder="Search mappings by university, course, or mode..." class="form-control">
+            <input type="text" name="q" value="<?php echo htmlspecialchars($search); ?>" placeholder="Search mappings by university, course, mode, or level..." class="form-control">
+        </div>
+        <div style="min-width:155px;">
+            <select name="mode" aria-label="Filter by Mode" class="form-control" style="height:42px; font-size:13.5px; cursor:pointer;" onchange="this.form.submit()">
+                <option value="">Mode: All</option>
+                <?php foreach ($available_modes as $mode_opt): ?>
+                    <option value="<?php echo htmlspecialchars($mode_opt); ?>" <?php echo strcasecmp($mode_filter, $mode_opt) === 0 ? 'selected' : ''; ?>>
+                        <?php echo htmlspecialchars($mode_opt); ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <div style="min-width:155px;">
+            <select name="level" aria-label="Filter by Level" class="form-control" style="height:42px; font-size:13.5px; cursor:pointer;" onchange="this.form.submit()">
+                <option value="">Level: All</option>
+                <?php foreach ($available_levels as $level_opt): ?>
+                    <option value="<?php echo htmlspecialchars($level_opt); ?>" <?php echo strcasecmp($level_filter, $level_opt) === 0 ? 'selected' : ''; ?>>
+                        <?php echo htmlspecialchars($level_opt); ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
         </div>
         <button type="submit" class="search-btn-theme">Search</button>
-        <?php if (!empty($search)): ?>
+        <?php if ($has_active_filters): ?>
             <a href="<?php echo BASE_URL; ?>/modules/mappings/index.php" class="search-btn-clear">Clear</a>
         <?php endif; ?>
     </form>
@@ -143,7 +209,7 @@ require_once ADMIN_PATH . '/includes/header.php';
                 <?php if (empty($mappings)): ?>
                     <tr>
                         <td colspan="8" style="text-align:center; padding:40px; color:var(--text-dim);">
-                            <?php echo $search !== '' ? 'No mappings match your search query "' . htmlspecialchars($search) . '".' : 'No mappings configured. Click "Map New Course" to link a university to a course.'; ?>
+                            <?php echo $has_active_filters ? 'No mappings match your search or filter criteria.' : 'No mappings configured. Click "Map New Course" to link a university to a course.'; ?>
                         </td>
                     </tr>
                 <?php else: ?>
