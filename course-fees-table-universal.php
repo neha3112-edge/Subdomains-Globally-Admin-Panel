@@ -172,10 +172,50 @@ if (!function_exists('sode_detect_course_table_uni_slug')) {
 }
 
 /**
+ * Helper: Select best exact course mapping row for a university, respecting optional mode filter
+ */
+if (!function_exists('sode_select_course_mapping_for_mode')) {
+    function sode_select_course_mapping_for_mode($rows, $mode_filter = '') {
+        if (empty($rows) || !is_array($rows)) {
+            return null;
+        }
+        $mode_clean = strtolower(trim(str_replace(['“', '”', '‘', '’', '"', "'"], '', (string) $mode_filter)));
+        if ($mode_clean !== '') {
+            foreach ($rows as $r) {
+                if (strtolower(trim((string) ($r['mode'] ?? ''))) === $mode_clean) {
+                    return $r;
+                }
+            }
+            foreach ($rows as $r) {
+                if (stripos((string) ($r['mode'] ?? ''), $mode_clean) !== false) {
+                    return $r;
+                }
+            }
+            foreach ($rows as $r) {
+                if (trim((string) ($r['mode'] ?? '')) === '') {
+                    return $r;
+                }
+            }
+            return null;
+        }
+
+        if (count($rows) === 1) {
+            return $rows[0];
+        }
+        foreach ($rows as $r) {
+            if (strtolower(trim((string) ($r['mode'] ?? ''))) === 'online') {
+                return $r;
+            }
+        }
+        return $rows[0];
+    }
+}
+
+/**
  * Helper: Fetch current university row for specific course from database
  */
 if (!function_exists('sode_get_current_uni_row_for_course')) {
-    function sode_get_current_uni_row_for_course($uni_slug, $course_key) {
+    function sode_get_current_uni_row_for_course($uni_slug, $course_key, $mode_filter = '') {
         if (empty($uni_slug)) return null;
 
         if (!function_exists('get_db_connection')) {
@@ -208,21 +248,31 @@ if (!function_exists('sode_get_current_uni_row_for_course')) {
                 return null;
             }
 
-            // Fetch course fee and link from university_course_mappings
-            $clean_ck = str_replace('.', '', strtolower($course_key));
+            // Fetch exact course fee and link from university_course_mappings (with optional mode filter)
+            $raw_ck = strtolower(trim((string) $course_key));
+            $clean_ck = str_replace(['.', ' '], '', $raw_ck);
             $c_stmt = $db->prepare("
-                SELECT ucm.per_semester_fee, ucm.course_link, c.short_name as c_short, c.full_name as c_full
+                SELECT ucm.per_semester_fee, ucm.course_link, ucm.mode, c.short_name as c_short, c.full_name as c_full
                 FROM university_course_mappings ucm
                 JOIN courses c ON ucm.course_id = c.id
                 WHERE ucm.university_id = ? AND (
-                    REPLACE(LOWER(c.short_name), '.', '') = ? 
-                    OR LOWER(c.short_name) = LOWER(?) 
-                    OR LOWER(c.full_name) LIKE LOWER(?)
+                    LOWER(TRIM(c.short_name)) = ?
+                    OR REPLACE(REPLACE(LOWER(TRIM(c.short_name)), '.', ''), ' ', '') = ?
+                    OR LOWER(TRIM(c.slug)) = ?
+                    OR LOWER(TRIM(c.full_name)) = ?
                 )
-                LIMIT 1
+                ORDER BY
+                    CASE
+                        WHEN LOWER(TRIM(c.short_name)) = ? THEN 1
+                        WHEN REPLACE(REPLACE(LOWER(TRIM(c.short_name)), '.', ''), ' ', '') = ? THEN 2
+                        WHEN LOWER(TRIM(c.slug)) = ? THEN 3
+                        ELSE 4
+                    END ASC,
+                    ucm.id ASC
             ");
-            $c_stmt->execute([$uni['id'], $clean_ck, $course_key, '%' . $course_key . '%']);
-            $course_map = $c_stmt->fetch(PDO::FETCH_ASSOC);
+            $c_stmt->execute([$uni['id'], $raw_ck, $clean_ck, $raw_ck, $raw_ck, $raw_ck, $clean_ck, $raw_ck]);
+            $matched_rows = $c_stmt->fetchAll(PDO::FETCH_ASSOC);
+            $course_map = sode_select_course_mapping_for_mode($matched_rows, $mode_filter);
 
             // Agar university me ye course available hi nahi hai, to dynamically add mat karo
             // Taaki table me normal universities ka data render ho
@@ -302,9 +352,10 @@ if (!function_exists('sode_normalize_course_table_columns')) {
 /**
  * Fetch course universities table data from Database or Central API
  */
-function get_course_table_data( $course_key, $uni_slug = '' ) {
-    $course_key = strtolower( trim( $course_key ) );
-    $uni_slug   = strtolower( trim( $uni_slug ) );
+function get_course_table_data( $course_key, $uni_slug = '', $mode_filter = '' ) {
+    $course_key  = strtolower( trim( $course_key ) );
+    $uni_slug    = strtolower( trim( $uni_slug ) );
+    $mode_filter = trim( str_replace(['“', '”', '‘', '’', '"', "'"], '', (string) $mode_filter) );
 
     if ( empty( $course_key ) ) {
         $course_key = 'mba';
@@ -374,7 +425,7 @@ function get_course_table_data( $course_key, $uni_slug = '' ) {
     }
 
     // 2. Central API Fallback (for remote subdomains - Live & Real-Time)
-    $api_url = COURSE_UNIVERSITIES_API_URL . '?course=' . urlencode($course_key) . (!empty($uni_slug) ? '&uni=' . urlencode($uni_slug) : '') . '&_t=' . time();
+    $api_url = COURSE_UNIVERSITIES_API_URL . '?course=' . urlencode($course_key) . (!empty($uni_slug) ? '&uni=' . urlencode($uni_slug) : '') . (!empty($mode_filter) ? '&mode=' . urlencode($mode_filter) : '') . '&_t=' . time();
     $json_content = null;
 
     if (function_exists('wp_remote_get')) {
@@ -523,16 +574,29 @@ function course_table_shortcode( $atts ) {
         'course'     => '',
         'uni'        => $explicit_uni,
         'university' => $explicit_uni,
+        'mode'       => '',
     ), $raw_atts );
 
-    $course_key = strtolower( trim( $atts['course'] ) );
+    $course_key  = strtolower( trim( $atts['course'] ) );
+    $mode_filter = trim( str_replace(['“', '”', '‘', '’', '"', "'"], '', (string) $atts['mode']) );
+    if ( empty( $mode_filter ) ) {
+        foreach ( $raw_atts as $k => $v ) {
+            if ( is_numeric( $k ) && is_string( $v ) && strpos( $v, '=' ) !== false ) {
+                list( $pk, $pv ) = explode( '=', $v, 2 );
+                if ( strtolower( trim( $pk ) ) === 'mode' ) {
+                    $mode_filter = trim( str_replace(['“', '”', '‘', '’', '"', "'"], '', $pv) );
+                    break;
+                }
+            }
+        }
+    }
 
     if ( empty( $course_key ) ) {
         return '<p><em>Course table: course attribute missing.</em></p>';
     }
 
     $current_slug = sode_detect_course_table_uni_slug( !empty($atts['uni']) ? $atts['uni'] : $atts['university'] );
-    $course_data = get_course_table_data( $course_key, $current_slug );
+    $course_data = get_course_table_data( $course_key, $current_slug, $mode_filter );
 
     // Agar data hi nahi mila (JSON down ho ya course exist na kare)
     if ( empty( $course_data ) || empty( $course_data['universities'] ) ) {
@@ -564,7 +628,7 @@ function course_table_shortcode( $atts ) {
 
     // Dynamic current subdomain university insertion at Row 1 (Index 0)
     if ( !empty($current_slug) ) {
-        $current_row = sode_get_current_uni_row_for_course( $current_slug, $course_key );
+        $current_row = sode_get_current_uni_row_for_course( $current_slug, $course_key, $mode_filter );
         if ( !$current_row && !empty($course_data['current_university']) ) {
             $current_row = $course_data['current_university'];
         }

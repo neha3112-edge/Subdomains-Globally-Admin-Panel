@@ -32,8 +32,9 @@ if (!function_exists('sode_normalize_course_table_columns')) {
 $course_slug = strtolower(trim($_GET['course'] ?? ''));
 $all_param = isset($_GET['all']) ? (int)$_GET['all'] : 0;
 $uni_slug = strtolower(trim($_GET['uni'] ?? ''));
+$mode_filter = trim(str_replace(['“', '”', '‘', '’', '"', "'"], '', (string) ($_GET['mode'] ?? '')));
 
-$cache_key = 'api:course_universities:' . md5($course_slug . '|' . $all_param . '|' . $uni_slug);
+$cache_key = 'api:course_universities:v2:' . md5($course_slug . '|' . $all_param . '|' . $uni_slug . '|' . strtolower($mode_filter));
 $cached_response = Sode_Redis::get($cache_key);
 if ($cached_response !== null) {
     header('X-Cache: HIT (Redis)');
@@ -113,20 +114,70 @@ try {
             }
 
             if ($matched_u) {
-                $clean_ck = str_replace('.', '', strtolower($course_slug));
+                $raw_ck = strtolower(trim($course_slug));
+                $clean_ck = str_replace(['.', ' '], '', $raw_ck);
                 $c_stmt = $db->prepare("
-                    SELECT ucm.per_semester_fee, ucm.course_link, c.short_name as c_short, c.full_name as c_full
+                    SELECT ucm.per_semester_fee, ucm.course_link, ucm.mode, c.short_name as c_short, c.full_name as c_full
                     FROM university_course_mappings ucm
                     JOIN courses c ON ucm.course_id = c.id
                     WHERE ucm.university_id = ? AND (
-                        REPLACE(LOWER(c.short_name), '.', '') = ? 
-                        OR LOWER(c.short_name) = LOWER(?) 
-                        OR LOWER(c.full_name) LIKE LOWER(?)
+                        LOWER(TRIM(c.short_name)) = ?
+                        OR REPLACE(REPLACE(LOWER(TRIM(c.short_name)), '.', ''), ' ', '') = ?
+                        OR LOWER(TRIM(c.slug)) = ?
+                        OR LOWER(TRIM(c.full_name)) = ?
                     )
-                    LIMIT 1
+                    ORDER BY
+                        CASE
+                            WHEN LOWER(TRIM(c.short_name)) = ? THEN 1
+                            WHEN REPLACE(REPLACE(LOWER(TRIM(c.short_name)), '.', ''), ' ', '') = ? THEN 2
+                            WHEN LOWER(TRIM(c.slug)) = ? THEN 3
+                            ELSE 4
+                        END ASC,
+                        ucm.id ASC
                 ");
-                $c_stmt->execute([$matched_u['id'], $clean_ck, $course_slug, '%' . $course_slug . '%']);
-                $course_map = $c_stmt->fetch(PDO::FETCH_ASSOC);
+                $c_stmt->execute([$matched_u['id'], $raw_ck, $clean_ck, $raw_ck, $raw_ck, $raw_ck, $clean_ck, $raw_ck]);
+                $matched_rows = $c_stmt->fetchAll(PDO::FETCH_ASSOC);
+
+                $course_map = null;
+                $mode_clean = strtolower($mode_filter);
+                if (!empty($matched_rows)) {
+                    if ($mode_clean !== '') {
+                        foreach ($matched_rows as $r) {
+                            if (strtolower(trim((string) ($r['mode'] ?? ''))) === $mode_clean) {
+                                $course_map = $r;
+                                break;
+                            }
+                        }
+                        if (!$course_map) {
+                            foreach ($matched_rows as $r) {
+                                if (stripos((string) ($r['mode'] ?? ''), $mode_clean) !== false) {
+                                    $course_map = $r;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!$course_map) {
+                            foreach ($matched_rows as $r) {
+                                if (trim((string) ($r['mode'] ?? '')) === '') {
+                                    $course_map = $r;
+                                    break;
+                                }
+                            }
+                        }
+                    } elseif (count($matched_rows) === 1) {
+                        $course_map = $matched_rows[0];
+                    } else {
+                        foreach ($matched_rows as $r) {
+                            if (strtolower(trim((string) ($r['mode'] ?? ''))) === 'online') {
+                                $course_map = $r;
+                                break;
+                            }
+                        }
+                        if (!$course_map) {
+                            $course_map = $matched_rows[0];
+                        }
+                    }
+                }
 
                 // Agar university me ye course mapped hai tabhi current_uni return karo
                 if ($course_map) {
