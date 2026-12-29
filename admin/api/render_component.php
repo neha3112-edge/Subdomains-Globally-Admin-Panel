@@ -549,8 +549,8 @@ if ($component === 'batch') {
                 $c_args['university'] = $params['uni'];
             }
 
-            // Per-component Redis caching (24 hours) - Bumped to v9
-            $item_cache_key = 'ssr:comp:v9:' . md5($c_name . '|' . json_encode($c_args));
+            // Per-component Redis caching (24 hours) - Bumped to v10
+            $item_cache_key = 'ssr:comp:v10:' . md5($c_name . '|' . json_encode($c_args));
             $item_html = null;
             if ($use_redis) {
                 $item_html = Sode_Redis::get($item_cache_key);
